@@ -923,6 +923,12 @@
     var frame = $("cropFrame");
     var canvas = $("cropCanvas");
 
+    /* لازم المودال يكون ظاهر الأول عشان نقدر نقيس عرضه */
+    $("cropTitle").textContent = opts.title || "ظبط الصورة";
+    $("cropRange").value = "100";
+    $("cropModal").hidden = false;
+    document.body.style.overflow = "hidden";
+
     var maxW = Math.max(180, stage.clientWidth - 8);
     var maxH = Math.max(140, Math.min(window.innerHeight * 0.42, 400));
     var w = Math.min(maxW, maxH * ar);
@@ -950,10 +956,7 @@
     canvas.style.width = Math.round(w) + "px";
     canvas.style.height = Math.round(h) + "px";
 
-    $("cropTitle").textContent = opts.title || "ظبط الصورة";
     $("cropRange").value = "100";
-    $("cropModal").hidden = false;
-    document.body.style.overflow = "hidden";
     cropDraw();
     if (!cropBound) { cropBind(); cropBound = true; }
   }

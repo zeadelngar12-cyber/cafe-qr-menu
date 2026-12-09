@@ -125,3 +125,10 @@ body.admin{padding-bottom:40px}
 .photoedit__on{color:#1c7a3e;font-weight:700}
 .photoedit__off{color:#a08b78}
 .photoedit__pick{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;width:auto}
+
+/* ---------- أسعار متعددة ---------- */
+.prices{margin:10px 0 4px}
+.prices__head{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;color:var(--ink-soft);margin-bottom:6px}
+.prow{display:flex;gap:8px;margin-bottom:6px}
+.prow__label{flex:1.2;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fffdf8;font:inherit;font-size:14px}
+.prow__price{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fffdf8;font:inherit;font-size:14px}

@@ -477,7 +477,8 @@
     dx: 0,
     axis: null,
     dragging: false,
-    moved: false
+    moved: false,
+    movedAt: 0
   };
 
   /* كل الصور اللي بتتعرض دلوقتي: البانر + صور أصناف القسم المفتوح */
@@ -545,6 +546,7 @@
     document.body.style.overflow = "hidden";
     lb.open = true;
     lb.moved = false;
+    lb.movedAt = 0;
     if (!lb.pushed) {
       try { history.pushState({ lb: 1 }, ""); lb.pushed = true; } catch (e) {}
     }
@@ -582,7 +584,8 @@
 
     /* دوسة بره الصورة (على الخلفية الغامقة) تقفل */
     stage.addEventListener("click", function (ev) {
-      if (lb.moved) return;
+      /* لو الدوسة دي جاية في آخر سحب صبع، مش بنقفل */
+      if (Date.now() - (lb.movedAt || 0) < 500) return;
       var slide = $("lbTrack").children[lb.index];
       var img = slide ? slide.querySelector("img") : null;
       if (img) {
@@ -614,6 +617,7 @@
       if (lb.axis !== "x") return;
       if (ev.cancelable) ev.preventDefault();
       lb.moved = Math.abs(dx) > 8;
+      if (lb.moved) lb.movedAt = Date.now();
       var n = lb.list.length;
       lb.dx = dx;
       if (n < 2) lb.dx = dx * 0.25;

@@ -97,6 +97,7 @@
       document.title = "لوحة " + state.data.cafe.name;
     }
     renderTab();
+    loadPhotos();
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(refreshOrders, 15000);
   }
@@ -447,6 +448,49 @@
     });
   }
 
+  /* ---------- صور الأصناف ---------- */
+  function loadPhotos(done) {
+    sb.rpc("photos_list", { p_slug: CFG.slug }).then(function (res) {
+      var d = (res && res.data) || {};
+      state.photos = {};
+      ((d && d.ids) || []).forEach(function (id) { state.photos[String(id)] = 1; });
+      state.photosLoaded = true;
+      if (done) done();
+    }).catch(function () { state.photosLoaded = true; if (done) done(); });
+  }
+
+  /* بنصغّر الصورة في الموبايل قبل الرفع: أقصى عرض ٨٠٠ بكسل و JPEG */
+  function shrinkImage(file, cb) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var max = 800;
+        var w = img.naturalWidth || 800, h = img.naturalHeight || 800;
+        var sc = Math.min(1, max / Math.max(w, h));
+        var cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(w * sc));
+        cv.height = Math.max(1, Math.round(h * sc));
+        var cx = cv.getContext("2d");
+        cx.fillStyle = "#fff";
+        cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(img, 0, 0, cv.width, cv.height);
+        var q = 0.72, data = cv.toDataURL("image/jpeg", q);
+        while (data.length > 620000 && q > 0.36) {
+          q -= 0.1;
+          data = cv.toDataURL("image/jpeg", q);
+        }
+        URL.revokeObjectURL(url);
+        cb(data.length > 620000 ? null : data);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        cb(null);
+      }
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
+    img.src = url;
+  }
+
   /* ---------- المنيو ---------- */
   function renderMenuTab() {
     var cats = (state.data.categories || []);
@@ -462,7 +506,9 @@
       html += (cat.items || []).map(function (it) {
         if (state.editor && state.editor.id === it.id) return editorHtml(it, cat.id);
         return '<div class="mitem ' + (it.hidden ? "mitem--hidden" : "") + '">' +
-          '<span class="mitem__name">' + esc(it.name) + '</span>' +
+          '<span class="mitem__name">' + esc(it.name) +
+            (state.photos[String(it.id)] ? '<span class="mitem__cam" title="عندها صورة">📷</span>' : '') +
+          '</span>' +
           '<span class="mitem__price">' + money(it.price) + (it.price2 != null ? " / " + money(it.price2) : "") + '</span>' +
           '<button class="iconbtn" data-edit="' + it.id + '" type="button" aria-label="تعديل">✎</button>' +
           '<button class="iconbtn ' + (it.hidden ? "" : "iconbtn--danger") + '" data-hide="' + it.id + '" type="button" aria-label="إظهار/إخفاء">' +
@@ -531,6 +577,24 @@
       '<button class="btn btn--dark btn--sm" id="edSave" type="button">حفظ</button>' +
       '<button class="btn btn--ghost btn--sm" id="edCancel" type="button">إلغاء</button>' +
       '</div>' +
+      (isNew
+        ? '<p class="hint">احفظ الصنف الأول، وبعدها تقدر تضيف صورته.</p>'
+        : '<div class="photoedit">' +
+            '<div class="photoedit__prev" id="edPhotoPrev">' +
+              (state.photos[String(it.id)]
+                ? '<span class="photoedit__on">📷 في صورة محفوظة</span>'
+                : '<span class="photoedit__off">مفيش صورة</span>') +
+            '</div>' +
+            '<div class="row2">' +
+              '<label class="btn btn--ghost btn--sm photoedit__pick">' +
+                (state.photos[String(it.id)] ? 'تغيير الصورة' : 'ضيف صورة') +
+                '<input id="edPhoto" type="file" accept="image/*" hidden />' +
+              '</label>' +
+              (state.photos[String(it.id)]
+                ? '<button class="btn btn--ghost btn--sm" id="edPhotoDel" type="button" style="color:#a52a1e">شيل الصورة</button>'
+                : '') +
+            '</div>' +
+          '</div>') +
       (isNew ? "" : '<button class="btn btn--ghost btn--sm" id="edDelete" type="button" style="margin-top:8px;color:#a52a1e">حذف الصنف</button>') +
       '</div>';
   }
@@ -564,6 +628,43 @@
         toast(id ? "اتحفظ" : "الصنف اتضاف للمنيو");
       }).catch(function () { toast("مش عارف أحفظ"); });
     });
+
+    var pick = form.querySelector("#edPhoto");
+    if (pick) {
+      pick.addEventListener("change", function () {
+        var f = pick.files && pick.files[0];
+        if (!f) return;
+        toast("بنجهّز الصورة…");
+        shrinkImage(f, function (dataUrl) {
+          if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
+          var b64 = dataUrl.split(",")[1];
+          sb.rpc("photo_save", {
+            p_slug: CFG.slug, p_pin: state.pin, p_item_id: id, p_mime: "image/jpeg", p_data: b64
+          }).then(function (res) {
+            var d = (res && res.data) || {};
+            if (!d.ok) throw new Error(d.error || "failed");
+            state.photos[String(id)] = 1;
+            var prev = form.querySelector("#edPhotoPrev");
+            if (prev) prev.innerHTML = '<img src="' + dataUrl + '" alt="" />';
+            toast("الصورة اتحفظت");
+            setTimeout(function () { renderMenuTab(); }, 500);
+          }).catch(function () { toast("مش عارف أحفظ الصورة"); });
+        });
+      });
+    }
+
+    var pdel = form.querySelector("#edPhotoDel");
+    if (pdel) {
+      pdel.addEventListener("click", function () {
+        sb.rpc("photo_del", { p_slug: CFG.slug, p_pin: state.pin, p_item_id: id }).then(function (res) {
+          var d = (res && res.data) || {};
+          if (!d.ok) throw new Error("failed");
+          delete state.photos[String(id)];
+          toast("الصورة اتشالت");
+          renderMenuTab();
+        }).catch(function () { toast("مش عارف أشيل الصورة"); });
+      });
+    }
 
     var del = form.querySelector("#edDelete");
     if (del) del.addEventListener("click", function () {

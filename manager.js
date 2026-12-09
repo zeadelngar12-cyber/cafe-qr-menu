@@ -156,7 +156,7 @@
 
   function cardHtml(o, kind) {
     var items = (o.items || []).map(function (it) {
-      return '<div class="ocard__item"><span>' + esc(it.name) + ' × ' + it.qty + '</span><b>' + money(it.price * it.qty) + " " + CUR + '</b></div>';
+      return '<div class="ocard__item"><span>' + esc(it.name) + (it.label ? ' <span style="font-size:11px;color:#8a7561">' + esc(it.label) + '</span>' : '') + ' × ' + it.qty + '</span><b>' + money(it.price * it.qty) + " " + CUR + '</b></div>';
     }).join("");
 
     var where = o.mode === "inside"

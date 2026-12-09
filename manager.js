@@ -9,11 +9,14 @@
   var $ = function (id) { return document.getElementById(id); };
   var CUR = CFG.currency || "ج";
   var PASS_KEY = "pass_" + CFG.slug;
+  var ACK_KEY = "acks_" + CFG.slug;
 
   var state = {
     pass: null, data: null, tab: "orders", onlyNew: false, bannerUrl: null,
     editor: null, timer: null,
-    newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false
+    newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
+    alert: { acks: {}, audio: null, lastBeep: 0, lastFull: 0, tick: 0,
+             pingOk: true, idsSig: "", beeps: 0, soundBlocked: false }
   };
 
   function money(n) { return String(Math.round(Number(n) * 100) / 100); }
@@ -29,6 +32,215 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { t.classList.remove("is-on"); }, 1800);
   }
+  /* ============================================================
+     تنبيه الطلبات الجديدة
+     صوت + شريط أحمر + عدّاد على التاب — من غير ما حد يعمل ريفريش
+     ============================================================ */
+  var POLL_MS = 5000;                 // كل ٥ ثواني نسأل السيرفر (سؤال صغير)
+  var BEEP_EVERY = 11000;             // نعيد الصوت كل ١١ ثانية لحد ما الطلب يتفتح
+  var FRESH_MS = 2 * 60 * 60 * 1000;  // ننبّه على طلبات آخر ساعتين بس
+
+  function loadAcks() {
+    var raw = null, out = {};
+    try { raw = localStorage.getItem(ACK_KEY); } catch (e) {}
+    if (!raw) return out;
+    try {
+      var d = JSON.parse(raw) || {};
+      var cut = Date.now() - 2 * 24 * 60 * 60 * 1000;
+      Object.keys(d).forEach(function (k) { if (Number(d[k]) > cut) out[k] = Number(d[k]); });
+    } catch (e) {}
+    return out;
+  }
+  function saveAcks() {
+    try { localStorage.setItem(ACK_KEY, JSON.stringify(state.alert.acks)); } catch (e) {}
+  }
+  function isAcked(id) { return !!state.alert.acks[id]; }
+
+  function unackedOrders() {
+    var now = Date.now();
+    var all = (state.data && state.data.orders) || [];
+    return all.filter(function (o) {
+      if (o.status !== "new" || isAcked(o.id)) return false;
+      var t = Date.parse(o.created_at);
+      return !isFinite(t) || (now - t) < FRESH_MS;
+    });
+  }
+
+  function ack(id) {
+    if (!id || state.alert.acks[id]) return;
+    state.alert.acks[id] = Date.now();
+    saveAcks();
+    refreshAlert();
+  }
+  function ackAll() {
+    unackedOrders().forEach(function (o) { state.alert.acks[o.id] = Date.now(); });
+    saveAcks();
+    if (state.tab === "orders") renderOrders();
+    refreshAlert();
+  }
+
+  /* ---------- الصوت ---------- */
+  function ensureAudio() {
+    var a = state.alert.audio;
+    if (!a) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      try { a = new Ctx(); state.alert.audio = a; } catch (e) { return null; }
+    }
+    if (a.state === "suspended") { try { a.resume(); } catch (e) {} }
+    return a;
+  }
+  function unlockAudio() {
+    var a = ensureAudio();
+    if (!a) return;
+    try {
+      var b = a.createBuffer(1, 1, 22050);
+      var src = a.createBufferSource();
+      src.buffer = b;
+      src.connect(a.destination);
+      src.start(0);
+    } catch (e) {}
+  }
+  function chime() {
+    var a = ensureAudio();
+    if (!a || a.state !== "running") { state.alert.soundBlocked = true; return false; }
+    state.alert.soundBlocked = false;
+    var t0 = a.currentTime + 0.02;
+    [[880, 0], [1180, 0.18]].forEach(function (p) {
+      var o = a.createOscillator(), g = a.createGain();
+      o.type = "sine";
+      o.frequency.value = p[0];
+      var st = t0 + p[1];
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.exponentialRampToValueAtTime(0.22, st + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + 0.19);
+      o.connect(g); g.connect(a.destination);
+      o.start(st); o.stop(st + 0.2);
+    });
+    state.alert.beeps++;
+    try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) {}
+    return true;
+  }
+
+  /* ---------- الشريط + عنوان التاب ---------- */
+  function setTitle(n) {
+    var name = state.data && state.data.cafe && state.data.cafe.name;
+    var base = name ? ("لوحة " + name) : "لوحة الكافيه";
+    document.title = n > 0 ? "(" + n + ") 🔔 " + base : base;
+  }
+  function refreshAlert() {
+    var n = unackedOrders().length;
+    var bar = $("alertBar");
+    if (bar) {
+      bar.hidden = n === 0;
+      document.body.classList.toggle("has-alert", n > 0);
+      if (n > 0) {
+        $("alertTxt").textContent = n === 1 ? "طلب جديد وصل ومستني" : (n + " طلبات جديدة مستنية");
+        $("alertSound").hidden = !state.alert.soundBlocked;
+      }
+    }
+    setTitle(n);
+    if (n > 0) {
+      var now = Date.now();
+      if (now - state.alert.lastBeep >= BEEP_EVERY) {
+        state.alert.lastBeep = now;
+        chime();
+        if (bar && state.alert.soundBlocked) {
+          bar.hidden = false;
+          $("alertSound").hidden = false;
+        }
+      }
+    } else {
+      state.alert.lastBeep = 0;
+      state.alert.soundBlocked = false;
+    }
+  }
+
+  function openFirstUnacked() {
+    var list = unackedOrders();
+    if (!list.length) { refreshAlert(); return; }
+    var id = list[list.length - 1].id;   // الأقدم الأول
+    if (state.tab !== "orders") { state.tab = "orders"; renderTab(); }
+    ack(id);
+    var el = document.querySelector('.ocard[data-id="' + id + '"]');
+    if (el) {
+      el.classList.remove("ocard--new");
+      el.classList.add("is-flash");
+      try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+      setTimeout(function () { el.classList.remove("is-flash"); }, 2400);
+    }
+    refreshAlert();
+  }
+
+  /* ---------- المزامنة ---------- */
+  function pingOrders() {
+    if (!state.alert.pingOk) return Promise.resolve(null);
+    return sb.rpc("orders_ping", { p_slug: CFG.slug, p_pass: state.pass }).then(function (res) {
+      if (res && res.error) {
+        var msg = String(res.error.message || "") + " " + String(res.error.code || "");
+        if (/orders_ping|PGRST202/.test(msg)) state.alert.pingOk = false;
+        return null;
+      }
+      var d = (res && res.data) || {};
+      return d.ok ? d : null;
+    }).catch(function () { return null; });
+  }
+
+  function newSig() {
+    return ((state.data && state.data.orders) || [])
+      .filter(function (o) { return o.status === "new"; })
+      .map(function (o) { return o.id; }).join(",");
+  }
+
+  function fullRefresh() {
+    return api("orders").then(function (d) {
+      state.data.orders = d.orders || [];
+      state.alert.lastFull = Date.now();
+      state.alert.idsSig = newSig();
+      if (state.tab === "orders") renderOrders();
+      refreshAlert();
+    }).catch(function () {});
+  }
+
+  function poll() {
+    if (!state.pass || !state.data) return;
+    state.alert.tick++;
+    if (document.hidden && (state.alert.tick % 3) !== 0) return;   // الشاشة مقفولة = أبطأ
+    if (!state.alert.pingOk) {                                     // مفيش دالة الپينج = نرجع للطريقة القديمة
+      if ((state.alert.tick % 2) === 0) fullRefresh();
+      return;
+    }
+    pingOrders().then(function (p) {
+      if (!p) { fullRefresh(); return; }
+      var sig = (p.ids || []).join(",");
+      var stale = (Date.now() - state.alert.lastFull) > 60000;
+      if (sig !== state.alert.idsSig || stale) { state.alert.idsSig = sig; fullRefresh(); return; }
+      refreshAlert();
+    }).catch(function () {});
+  }
+
+  function startAlerts() {
+    stopAlerts();
+    state.alert.acks = loadAcks();
+    state.alert.idsSig = newSig();
+    state.alert.lastBeep = 0;
+    state.alert.lastFull = Date.now();
+    state.alert.tick = 0;
+    state.alert.pingOk = true;
+    refreshAlert();
+    state.timer = setInterval(poll, POLL_MS);
+    setTimeout(poll, 1200);
+  }
+  function stopAlerts() {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    var bar = $("alertBar");
+    if (bar) bar.hidden = true;
+    document.body.classList.remove("has-alert");
+    state.alert.lastBeep = 0;
+    state.alert.soundBlocked = false;
+    if (state.alert.audio) { try { state.alert.audio.suspend(); } catch (e) {} }
+  }
+
   function timeLabel(iso) {
     var d = new Date(iso);
     var now = new Date();
@@ -70,6 +282,7 @@
 
   /* ---------- الدخول ---------- */
   function login() {
+    unlockAudio();
     var pass = ($("passInput").value || "");
     if (!pass) { $("loginErr").textContent = "اكتب كلمة السر."; return; }
     $("loginBtn").disabled = true;
@@ -108,6 +321,7 @@
   }
 
   function doSetup() {
+    unlockAudio();
     var code = ($("suCode").value || "").trim();
     var p1 = ($("suPass").value || "");
     var p2 = ($("suPass2").value || "");
@@ -140,7 +354,8 @@
   function logout(silent) {
     try { sessionStorage.removeItem(PASS_KEY); } catch (e) {}
     state.pass = null; state.data = null;
-    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    stopAlerts();
+    document.title = "لوحة الكافيه";
     $("appView").hidden = true;
     $("loginView").hidden = false;
     $("setupView").hidden = true;
@@ -160,8 +375,7 @@
     loadPhotos();
     loadBanner().then(function () { if (state.tab === "settings") renderTab(); });
     loadPrices();
-    if (state.timer) clearInterval(state.timer);
-    state.timer = setInterval(refreshOrders, 15000);
+    startAlerts();
   }
 
   /* ---------- تابات ---------- */
@@ -228,10 +442,12 @@
       ? '<div class="ocard__phone"><a href="tel:' + esc(o.phone) + '" dir="ltr">' + esc(o.phone) + '</a></div>'
       : "";
 
-    return '<article class="ocard ' + (o.status === "done" ? "ocard--done" : "") + '" data-id="' + esc(o.id) + '">' +
+    var fresh = o.status === "new" && !isAcked(o.id);
+    return '<article class="ocard ' + (o.status === "done" ? "ocard--done" : "") + (fresh ? " ocard--new" : "") + '" data-id="' + esc(o.id) + '">' +
       '<div class="ocard__top">' +
       '<span class="badge badge--' + kind + '">' + (kind === "in" ? "جوه" : "بره") + '</span>' +
-      (o.status === "new" ? '<span class="badge badge--new">جديد</span>' : "") +
+      (fresh ? '<span class="badge badge--new">🔔 جديد</span>'
+             : (o.status === "new" ? '<span class="badge badge--new">جديد</span>' : "")) +
       '<span class="ocard__name">' + esc(o.customer_name) + '</span>' +
       '<span class="ocard__time">' + timeLabel(o.created_at) + '</span>' +
       '</div>' +
@@ -249,6 +465,15 @@
   }
 
   function bindOrderButtons(box) {
+    box.querySelectorAll(".ocard").forEach(function (card) {
+      card.addEventListener("click", function (e) {
+        if (e.target.closest("button, a")) return;
+        ack(card.dataset.id);
+        card.classList.remove("ocard--new");
+        var badge = card.querySelector(".badge--new");
+        if (badge) badge.textContent = "جديد";
+      });
+    });
     box.querySelectorAll("[data-done]").forEach(function (b) {
       b.addEventListener("click", function () { setStatus(b.dataset.done, "done"); });
     });
@@ -260,7 +485,7 @@
         if (!confirm("تحذف الطلب ده؟")) return;
         api("order_delete", { id: b.dataset.del }).then(function () {
           state.data.orders = state.data.orders.filter(function (o) { return o.id !== b.dataset.del; });
-          renderOrders(); toast("اتحذف");
+          renderOrders(); refreshAlert(); toast("اتحذف");
         }).catch(function () { toast("مش عارف أحذفه"); });
       });
     });
@@ -269,19 +494,8 @@
   function setStatus(id, status) {
     api("order_status", { id: id, status: status }).then(function () {
       (state.data.orders || []).forEach(function (o) { if (o.id === id) o.status = status; });
-      renderOrders();
+      renderOrders(); refreshAlert();
     }).catch(function () { toast("مش عارف أحدّث الطلب"); });
-  }
-
-  function refreshOrders() {
-    if (!state.pass || document.hidden) return;
-    api("orders").then(function (d) {
-      var before = (state.data.orders || []).filter(function (o) { return o.status === "new"; }).length;
-      state.data.orders = d.orders || [];
-      var after = state.data.orders.filter(function (o) { return o.status === "new"; }).length;
-      if (state.tab === "orders") renderOrders();
-      if (after > before) toast("طلب جديد وصل");
-    }).catch(function () {});
   }
 
   /* ============================================================
@@ -985,6 +1199,22 @@
     $("passInput").addEventListener("keydown", function (e) { if (e.key === "Enter") login(); });
     $("suBtn").addEventListener("click", doSetup);
     $("logoutBtn").addEventListener("click", function () { logout(false); });
+    $("alertOpen").addEventListener("click", openFirstUnacked);
+    $("alertMute").addEventListener("click", ackAll);
+    $("alertSound").addEventListener("click", function () {
+      unlockAudio();
+      chime();
+      state.alert.soundBlocked = false;
+      $("alertSound").hidden = true;
+      refreshAlert();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && state.pass && state.data) poll();
+    });
+    // أول دوسة على الشاشة تفكّ الصوت (المتصفحات بتمنع الصوت من غير لمسة)
+    document.addEventListener("click", function () {
+      if (state.pass) unlockAudio();
+    }, true);
     $("tabs").addEventListener("click", function (e) {
       var b = e.target.closest("[data-tab]");
       if (!b) return;

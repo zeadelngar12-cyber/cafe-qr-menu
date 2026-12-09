@@ -1,5 +1,5 @@
 /* ============================================================
-   لوحة المدير: الطلبات + تعديل المنيو + الإعدادات
+   لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
 (function () {
   "use strict";
@@ -10,7 +10,11 @@
   var CUR = CFG.currency || "ج";
   var PIN_KEY = "pin_" + CFG.slug;
 
-  var state = { pin: null, data: null, tab: "orders", onlyNew: false, editor: null, timer: null };
+  var state = {
+    pin: null, data: null, tab: "orders", onlyNew: false,
+    editor: null, timer: null,
+    newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false
+  };
 
   function money(n) { return String(Math.round(Number(n) * 100) / 100); }
   function esc(s) {
@@ -99,13 +103,15 @@
 
   /* ---------- تابات ---------- */
   function renderTab() {
-    ["orders", "menu", "settings"].forEach(function (t) {
-      $("tab-" + t).hidden = state.tab !== t;
+    ["orders", "tabs", "menu", "settings"].forEach(function (t) {
+      var el = $("tab-" + t);
+      if (el) el.hidden = state.tab !== t;
     });
     document.querySelectorAll("#tabs .tab").forEach(function (b) {
       b.classList.toggle("is-on", b.dataset.tab === state.tab);
     });
     if (state.tab === "orders") renderOrders();
+    if (state.tab === "tabs") renderTabs();
     if (state.tab === "menu") renderMenuTab();
     if (state.tab === "settings") renderSettings();
   }
@@ -155,6 +161,10 @@
       ? "ترابيزة: " + esc(o.table_label || "—")
       : "عنوان: " + esc(o.address || "—");
 
+    var phone = (o.mode === "outside" && o.phone)
+      ? '<div class="ocard__phone"><a href="tel:' + esc(o.phone) + '" dir="ltr">' + esc(o.phone) + '</a></div>'
+      : "";
+
     return '<article class="ocard ' + (o.status === "done" ? "ocard--done" : "") + '" data-id="' + esc(o.id) + '">' +
       '<div class="ocard__top">' +
       '<span class="badge badge--' + kind + '">' + (kind === "in" ? "جوه" : "بره") + '</span>' +
@@ -163,6 +173,7 @@
       '<span class="ocard__time">' + timeLabel(o.created_at) + '</span>' +
       '</div>' +
       '<div class="ocard__where">' + where + '</div>' +
+      phone +
       '<div class="ocard__items">' + items + '</div>' +
       (o.note ? '<div class="ocard__note">📝 ' + esc(o.note) + '</div>' : "") +
       '<div class="ocard__foot">' +
@@ -210,6 +221,204 @@
     }).catch(function () {});
   }
 
+  /* ============================================================
+     حسابات الكاشير
+     ============================================================ */
+  function findTab(id) {
+    var found = null;
+    (state.data.tabs || []).forEach(function (t) { if (t.id === id) found = t; });
+    return found;
+  }
+
+  function reloadTabs(done) {
+    api("tabs").then(function (d) {
+      state.data.tabs = d.tabs || [];
+      if (done) done();
+      renderTabs();
+    }).catch(function () { toast("مش عارف أحمّل الحسابات"); });
+  }
+
+  function renderTabs() {
+    var box = $("tab-tabs");
+    if (state.openTabId) return renderTabDetail(box);
+
+    var tabs = state.data.tabs || [];
+    var html = '<div class="grouphead"><h2>الحسابات المفتوحة</h2><span class="pill">' + tabs.length + '</span><div class="line"></div></div>' +
+      '<button class="btn btn--dark btn--sm" id="newTabBtn" type="button" style="margin-bottom:14px">+ حساب جديد</button>';
+
+    if (state.newTabOpen) {
+      html += '<div class="editor" id="tabForm">' +
+        '<label class="field"><span>اسم الحساب أو رقم الترابيزة</span>' +
+        '<input id="tabLabel" type="text" placeholder="مثال: حساب منى، أو ترابيزة ٧" /></label>' +
+        '<div class="row2">' +
+        '<button class="btn btn--dark btn--sm" id="tabCreate" type="button">إنشاء الحساب</button>' +
+        '<button class="btn btn--ghost btn--sm" id="tabCancel" type="button">إلغاء</button>' +
+        '</div></div>';
+    }
+
+    if (!tabs.length) {
+      html += '<p class="hint">مفيش حسابات مفتوحة. دوس «+ حساب جديد» أول ما حد يقعد على ترابيزة.</p>';
+    } else {
+      html += tabs.map(function (t) {
+        var n = (t.items || []).reduce(function (s, i) { return s + i.qty; }, 0);
+        return '<article class="ocard">' +
+          '<div class="ocard__top"><span class="badge badge--in">حساب</span>' +
+          '<span class="ocard__name">' + esc(t.label) + '</span>' +
+          '<span class="ocard__time">' + timeLabel(t.created_at) + '</span></div>' +
+          '<div class="ocard__where">' + n + ' صنف</div>' +
+          '<div class="ocard__foot"><span class="ocard__total">' + money(t.total) + " " + CUR + '</span>' +
+          '<button class="btn btn--dark btn--sm" data-open-tab="' + esc(t.id) + '" type="button" style="width:auto;padding:9px 16px">فتح الحساب</button>' +
+          '</div></article>';
+      }).join("");
+    }
+
+    box.innerHTML = html;
+
+    $("newTabBtn").addEventListener("click", function () {
+      state.newTabOpen = true; renderTabs();
+      var el = $("tabLabel"); if (el) el.focus();
+    });
+
+    if ($("tabCreate")) {
+      $("tabCreate").addEventListener("click", function () {
+        var label = ($("tabLabel").value || "").trim();
+        if (!label) { toast("اكتب اسم الحساب"); return; }
+        api("tab_open", { label: label }).then(function () {
+          state.newTabOpen = false;
+          reloadTabs(function () { toast("الحساب اتفتح"); });
+        }).catch(function () { toast("مش عارف أفتح الحساب"); });
+      });
+      $("tabCancel").addEventListener("click", function () { state.newTabOpen = false; renderTabs(); });
+      $("tabLabel").addEventListener("keydown", function (e) { if (e.key === "Enter") $("tabCreate").click(); });
+    }
+
+    box.querySelectorAll("[data-open-tab]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        state.openTabId = b.dataset.openTab;
+        state.tabQuery = "";
+        renderTabs();
+      });
+    });
+  }
+
+  function searchMenu(q) {
+    var out = [];
+    var needle = q.trim();
+    if (!needle) return out;
+    (state.data.categories || []).forEach(function (c) {
+      (c.items || []).forEach(function (i) {
+        if (!i.hidden && i.name.indexOf(needle) > -1) out.push({ item: i, cat: c.name });
+      });
+    });
+    return out.slice(0, 25);
+  }
+
+  function renderTabDetail(box) {
+    var t = findTab(state.openTabId);
+    if (!t) { state.openTabId = null; return renderTabs(); }
+
+    var items = t.items || [];
+    var total = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+
+    var html = '<div class="tabdetail__head">' +
+      '<button class="btn btn--ghost btn--sm" id="backTabs" type="button" style="width:auto;padding:8px 12px">→ الحسابات</button>' +
+      '<h2>' + esc(t.label) + '</h2>' +
+      '<span class="muted">' + timeLabel(t.created_at) + '</span>' +
+      '</div>' +
+
+      '<label class="field" style="margin-top:12px"><span>دوّر على صنف في المنيو</span>' +
+      '<input id="tabSearch" type="search" placeholder="اكتب اسم الصنف، مثال: تشيز كيك" value="' + esc(state.tabQuery) + '" /></label>' +
+      '<div id="tabResults"></div>' +
+
+      '<div class="grouphead"><h2>أصناف الحساب</h2><span class="pill">' + items.length + '</span><div class="line"></div></div>' +
+      (items.length
+        ? items.map(function (i) {
+            return '<div class="titem">' +
+              '<span class="titem__name">' + esc(i.name) + '</span>' +
+              '<span class="titem__price">' + money(i.price) + '</span>' +
+              '<span class="qty qty--light"><button type="button" data-tplus="' + i.id + '">+</button><span>' + i.qty + '</span><button type="button" data-tminus="' + i.id + '">−</button></span>' +
+              '<b class="titem__sum">' + money(i.price * i.qty) + '</b>' +
+              '</div>';
+          }).join("")
+        : '<p class="hint">لسه مفيش أصناف. دوّر فوق وضيف اللي الطلبوه.</p>') +
+
+      '<div class="totalrow" style="margin-top:14px"><span>إجمالي الحساب</span><b>' + money(total) + " " + CUR + '</b></div>' +
+      '<button class="btn btn--dark btn--sm" id="closeTab" type="button" style="margin-top:10px">إقفال الحساب</button>';
+
+    box.innerHTML = html;
+
+    $("backTabs").addEventListener("click", function () {
+      state.openTabId = null; state.tabQuery = ""; renderTabs();
+    });
+
+    var si = $("tabSearch");
+    si.addEventListener("input", function () {
+      state.tabQuery = si.value;
+      paintResults(t.id);
+    });
+    paintResults(t.id);
+
+    if (state.refocusSearch) {
+      state.refocusSearch = false;
+      si.focus();
+      try { si.setSelectionRange(si.value.length, si.value.length); } catch (e) {}
+    }
+
+    box.querySelectorAll("[data-tplus]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var it = items.filter(function (x) { return String(x.id) === b.dataset.tplus; })[0];
+        if (!it) return;
+        api("tab_item_qty", { id: it.id, qty: it.qty + 1 }).then(function () { reloadTabs(); })
+          .catch(function () { toast("مش عارف أعدّل"); });
+      });
+    });
+    box.querySelectorAll("[data-tminus]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var it = items.filter(function (x) { return String(x.id) === b.dataset.tminus; })[0];
+        if (!it) return;
+        var call = it.qty > 1
+          ? api("tab_item_qty", { id: it.id, qty: it.qty - 1 })
+          : api("tab_item_del", { id: it.id });
+        call.then(function () { reloadTabs(); }).catch(function () { toast("مش عارف أعدّل"); });
+      });
+    });
+
+    $("closeTab").addEventListener("click", function () {
+      if (!confirm("تقفل الحساب «" + t.label + "»؟ الإجمالي " + money(total) + " " + CUR)) return;
+      api("tab_close", { tab_id: t.id }).then(function () {
+        state.openTabId = null; state.tabQuery = "";
+        reloadTabs(function () { toast("الحساب اتقفل"); });
+      }).catch(function () { toast("مش عارف أقفله"); });
+    });
+  }
+
+  function paintResults(tabId) {
+    var box = $("tabResults");
+    if (!box) return;
+    var res = searchMenu(state.tabQuery);
+    if (!state.tabQuery.trim()) { box.innerHTML = ""; return; }
+    if (!res.length) { box.innerHTML = '<p class="hint">مفيش صنف بالاسم ده.</p>'; return; }
+
+    box.innerHTML = res.map(function (r, idx) {
+      return '<div class="srow" data-pick="' + idx + '">' +
+        '<span class="srow__name">' + esc(r.item.name) + '<small>' + esc(r.cat) + '</small></span>' +
+        '<span class="srow__price">' + money(r.item.price) + '</span>' +
+        '<button class="iconbtn" type="button" data-pick="' + idx + '" aria-label="ضيف">+</button>' +
+        '</div>';
+    }).join("");
+
+    box.querySelectorAll("[data-pick]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var r = res[Number(el.dataset.pick)];
+        if (!r) return;
+        api("tab_add", { tab_id: tabId, item_id: r.item.id, qty: 1 }).then(function () {
+          state.refocusSearch = true;
+          reloadTabs(function () { toast("اتضاف: " + r.item.name); });
+        }).catch(function () { toast("مش عارف أضيف"); });
+      });
+    });
+  }
+
   /* ---------- المنيو ---------- */
   function renderMenuTab() {
     var cats = (state.data.categories || []);
@@ -218,6 +427,10 @@
     cats.forEach(function (cat) {
       html += '<div class="cathead"><h3>' + esc(cat.name) + '</h3>' +
         '<button class="btn btn--ghost btn--sm" data-add="' + cat.id + '" type="button" style="width:auto;padding:7px 12px">+ صنف</button></div>';
+
+      /* فورم الصنف الجديد بيظهر تحت عنوان القسم على طول — مش آخر القسم */
+      if (state.editor && state.editor.newFor === cat.id) html += editorHtml(null, cat.id);
+
       html += (cat.items || []).map(function (it) {
         if (state.editor && state.editor.id === it.id) return editorHtml(it, cat.id);
         return '<div class="mitem ' + (it.hidden ? "mitem--hidden" : "") + '">' +
@@ -228,7 +441,6 @@
           (it.hidden ? "◌" : "✓") + '</button>' +
           '</div>';
       }).join("");
-      if (state.editor && state.editor.newFor === cat.id) html += editorHtml(null, cat.id);
     });
 
     var box = $("tab-menu");
@@ -260,7 +472,13 @@
     });
 
     var form = box.querySelector("#itemForm");
-    if (form) bindEditor(form);
+    if (form) {
+      bindEditor(form);
+      /* نوديه للفورم ونركّز على الاسم، عشان مايظهرش بعيد برة الشاشة */
+      try { form.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+      var nameInput = form.querySelector("#edName");
+      if (nameInput) setTimeout(function () { try { nameInput.focus(); } catch (e) {} }, 260);
+    }
   }
 
   function findItem(id) {
@@ -275,6 +493,7 @@
     var isNew = !it;
     it = it || { name: "", price: "", price2: "" };
     return '<div class="editor" id="itemForm" data-cat="' + catId + '" data-id="' + (isNew ? "" : it.id) + '">' +
+      '<div class="editor__title">' + (isNew ? "صنف جديد" : "تعديل الصنف") + '</div>' +
       '<label class="field"><span>الاسم</span><input id="edName" type="text" value="' + esc(it.name) + '" /></label>' +
       '<div class="row2">' +
       '<label class="field"><span>السعر</span><input id="edPrice" type="number" inputmode="decimal" value="' + esc(it.price) + '" /></label>' +
@@ -314,7 +533,7 @@
         state.data = d;
         state.editor = null;
         renderMenuTab();
-        toast("اتحفظ");
+        toast(id ? "اتحفظ" : "الصنف اتضاف للمنيو");
       }).catch(function () { toast("مش عارف أحفظ"); });
     });
 

@@ -427,15 +427,19 @@
       el.addEventListener("click", function () {
         var r = res[Number(el.dataset.pick)];
         if (!r) return;
-        /* لو الصنف موجود في الحساب بنفس السعر، نزوّد الكمية بدل ما نضيف سطر جديد */
-        var cur = findTab(tabId);
-        var same = ((cur && cur.items) || []).filter(function (x) {
-          return x.name === r.item.name && Number(x.price) === Number(r.item.price);
-        })[0];
-        var call = same
-          ? api("tab_item_qty", { id: same.id, qty: Math.min(99, same.qty + 1) })
-          : api("tab_add", { tab_id: tabId, item_id: r.item.id, qty: 1 });
-        call.then(function () {
+        if (el.dataset.busy) return;
+        el.dataset.busy = "1";
+        /* بنقرا الحساب من السيرفر قبل ما نضيف: لو الصنف موجود بنفس السعر
+           بنزوّد كمية السطر نفسه، مش بنفتح سطر جديد */
+        api("tabs").then(function (d) {
+          var tab = ((d && d.tabs) || []).filter(function (t) { return t.id === tabId; })[0];
+          var same = ((tab && tab.items) || []).filter(function (x) {
+            return x.name === r.item.name && Number(x.price) === Number(r.item.price);
+          })[0];
+          return same
+            ? api("tab_item_qty", { id: same.id, qty: Math.min(99, Number(same.qty) + 1) })
+            : api("tab_add", { tab_id: tabId, item_id: r.item.id, qty: 1 });
+        }).then(function () {
           state.refocusSearch = true;
           reloadTabs(function () { toast("اتضاف: " + r.item.name); });
         }).catch(function () { toast("مش عارف أضيف"); });

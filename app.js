@@ -466,12 +466,207 @@
     });
   }
 
+  /* ---------- عارض الصور: الصورة تكبر لما العميل يدوس عليها ---------- */
+  var lb = {
+    open: false,
+    index: 0,
+    list: [],
+    pushed: false,
+    startX: 0,
+    startY: 0,
+    dx: 0,
+    axis: null,
+    dragging: false,
+    moved: false
+  };
+
+  /* كل الصور اللي بتتعرض دلوقتي: البانر + صور أصناف القسم المفتوح */
+  function lbImages() {
+    var out = [];
+    var wrap = $("bannerWrap");
+    var banner = $("bannerImg");
+    if (wrap && banner && !wrap.hidden && banner.getAttribute("src")) {
+      out.push({ src: banner.src, caption: "صورة المنيو" });
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".item__photo"), function (img) {
+      if (!img.getAttribute("src")) return;
+      var row = img.closest ? img.closest(".item") : null;
+      var name = row ? row.querySelector(".item__name") : null;
+      out.push({ src: img.src, caption: name ? name.textContent : "" });
+    });
+    return out;
+  }
+
+  function lbBuild() {
+    var track = $("lbTrack");
+    track.innerHTML = "";
+    lb.list.forEach(function (im) {
+      var slide = document.createElement("div");
+      slide.className = "lb__slide";
+      var img = document.createElement("img");
+      img.className = "lb__img";
+      img.src = im.src;
+      img.alt = im.caption || "";
+      img.draggable = false;
+      slide.appendChild(img);
+      track.appendChild(slide);
+    });
+    var many = lb.list.length > 1;
+    $("lbPrev").hidden = !many;
+    $("lbNext").hidden = !many;
+    $("lbCount").hidden = !many;
+  }
+
+  function lbPaint(offset, animate) {
+    var track = $("lbTrack");
+    track.style.transition = animate ? "transform .26s cubic-bezier(.22,.85,.3,1)" : "none";
+    track.style.transform = "translate3d(calc(" + (-lb.index * 100) + "% + " + (offset || 0) + "px),0,0)";
+    $("lbCount").textContent = (lb.index + 1) + " / " + lb.list.length;
+    var cur = lb.list[lb.index];
+    $("lbCaption").textContent = cur && cur.caption ? cur.caption : "";
+  }
+
+  function lbOpen(target) {
+    lb.list = lbImages();
+    if (!lb.list.length) return;
+    var idx = 0;
+    if (target) {
+      var src = target.currentSrc || target.src;
+      for (var i = 0; i < lb.list.length; i++) {
+        if (lb.list[i].src === src) { idx = i; break; }
+      }
+    }
+    lb.index = idx;
+    lbBuild();
+    lbPaint(0, false);
+    var box = $("lightbox");
+    box.hidden = false;
+    box.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    lb.open = true;
+    lb.moved = false;
+    if (!lb.pushed) {
+      try { history.pushState({ lb: 1 }, ""); lb.pushed = true; } catch (e) {}
+    }
+    try { $("lbClose").focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  /* fromHistory: القفل جاي من زرار الرجوع في الموبايل، فمش بنعمل history.back تاني */
+  function lbClose(fromHistory) {
+    if (!lb.open) return;
+    var box = $("lightbox");
+    box.hidden = true;
+    box.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+    lb.open = false;
+    var goBack = lb.pushed && !fromHistory;
+    lb.pushed = false;
+    if (goBack) {
+      try { history.back(); } catch (e) {}
+    }
+  }
+
+  function lbGo(delta) {
+    var n = lb.list.length;
+    if (n < 2) return;
+    lb.index = (lb.index + delta + n) % n;
+    lbPaint(0, true);
+  }
+
+  function lbWire() {
+    var stage = $("lbStage");
+
+    $("lbClose").addEventListener("click", function () { lbClose(false); });
+    $("lbPrev").addEventListener("click", function () { lbGo(-1); });
+    $("lbNext").addEventListener("click", function () { lbGo(1); });
+
+    /* دوسة بره الصورة (على الخلفية الغامقة) تقفل */
+    stage.addEventListener("click", function (ev) {
+      if (lb.moved) return;
+      var slide = $("lbTrack").children[lb.index];
+      var img = slide ? slide.querySelector("img") : null;
+      if (img) {
+        var r = img.getBoundingClientRect();
+        if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) return;
+      }
+      lbClose(false);
+    });
+
+    /* سحب بالإصبع بين الصور */
+    stage.addEventListener("touchstart", function (ev) {
+      if (ev.touches.length !== 1) return;
+      lb.dragging = true;
+      lb.axis = null;
+      lb.moved = false;
+      lb.dx = 0;
+      lb.startX = ev.touches[0].clientX;
+      lb.startY = ev.touches[0].clientY;
+    }, { passive: true });
+
+    stage.addEventListener("touchmove", function (ev) {
+      if (!lb.dragging || ev.touches.length !== 1) return;
+      var dx = ev.touches[0].clientX - lb.startX;
+      var dy = ev.touches[0].clientY - lb.startY;
+      if (!lb.axis) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        lb.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      }
+      if (lb.axis !== "x") return;
+      if (ev.cancelable) ev.preventDefault();
+      lb.moved = Math.abs(dx) > 8;
+      var n = lb.list.length;
+      lb.dx = dx;
+      if (n < 2) lb.dx = dx * 0.25;
+      else if ((lb.index === 0 && dx > 0) || (lb.index === n - 1 && dx < 0)) lb.dx = dx * 0.35;
+      lbPaint(lb.dx, false);
+    }, { passive: false });
+
+    stage.addEventListener("touchend", function () {
+      if (!lb.dragging) return;
+      lb.dragging = false;
+      var n = lb.list.length;
+      var dx = lb.dx;
+      lb.dx = 0;
+      if (n > 1 && Math.abs(dx) > 55) {
+        if (dx < 0 && lb.index < n - 1) lb.index++;
+        else if (dx > 0 && lb.index > 0) lb.index--;
+      }
+      lbPaint(0, true);
+    });
+
+    /* كيبورد للكمبيوتر */
+    document.addEventListener("keydown", function (ev) {
+      if (!lb.open) return;
+      if (ev.key === "Escape") lbClose(false);
+      else if (ev.key === "ArrowRight") lbGo(1);
+      else if (ev.key === "ArrowLeft") lbGo(-1);
+    });
+
+    /* زرار الرجوع في الموبايل */
+    window.addEventListener("popstate", function () {
+      if (lb.open) lbClose(true);
+    });
+
+    /* دوسة على صورة صنف أو على البانر */
+    document.addEventListener("click", function (ev) {
+      if (lb.open) return;
+      var t = ev.target;
+      if (!t || t.nodeType !== 1) return;
+      var isPhoto = t.id === "bannerImg" || (t.classList && t.classList.contains("item__photo"));
+      if (!isPhoto || !t.getAttribute("src")) return;
+      ev.preventDefault();
+      lbOpen(t);
+    });
+  }
+
   /* ---------- تشغيل ---------- */
   function boot() {
     loadCart();
     if (CFG.brand && CFG.brand.name) $("cafeName").textContent = CFG.brand.name;
     if (CFG.brand && CFG.brand.tagline) $("cafeTag").textContent = CFG.brand.tagline;
     if (CFG.brand && CFG.brand.mark) $("brandMark").textContent = CFG.brand.mark;
+
+    lbWire();
 
     $("openCart").addEventListener("click", renderCart);
     $("sheetwrap").addEventListener("click", function (e) {

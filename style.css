@@ -296,4 +296,4 @@ input,textarea,select{font:inherit;color:inherit}
 
 /* بانر المنيو */
 .banner{margin:0 0 10px;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(90,60,30,.16)}
-.banner img{display:block;width:100%;height:auto;max-height:190px;object-fit:cover}
+.banner img{display:block;width:100%;aspect-ratio:2 / 1;height:auto;object-fit:cover}

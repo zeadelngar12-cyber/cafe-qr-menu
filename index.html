@@ -9,7 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=4" />
+<link rel="stylesheet" href="style.css?v=5" />
+<link rel="stylesheet" href="gallery.css?v=1" />
 </head>
 <body>
 
@@ -50,10 +51,23 @@
   </div>
 </div>
 
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="الصورة مكبّرة" aria-hidden="true" hidden>
+  <div class="lb__stage" id="lbStage">
+    <div class="lb__track" id="lbTrack"></div>
+  </div>
+  <div class="lb__bar">
+    <span class="lb__count" id="lbCount" hidden></span>
+    <button class="lb__close" id="lbClose" type="button" aria-label="إغلاق الصورة">✕</button>
+  </div>
+  <button class="lb__nav lb__nav--prev" id="lbPrev" type="button" aria-label="الصورة السابقة" hidden>›</button>
+  <button class="lb__nav lb__nav--next" id="lbNext" type="button" aria-label="الصورة اللي بعدها" hidden>‹</button>
+  <p class="lb__caption" id="lbCaption"></p>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

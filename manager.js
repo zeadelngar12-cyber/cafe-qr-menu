@@ -883,6 +883,247 @@
     } catch (e) { cb(null); }
   }
 
+  /* ============================================================
+     محرّر قص الصور: بعد ما تختار صورة (بانر أو صنف) بنوريك إطار
+     بشكل المكان اللي هتظهر فيه — تقدر تقرّبها وتسحبها وتحفظها.
+     ============================================================ */
+  var crop = null;
+  var cropBound = false;
+
+  function openCropper(file, opts, done) {
+    if (!file) return;
+    opts = opts || {};
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        if (!img.naturalWidth || !img.naturalHeight) { cropFallback(file, opts, done); return; }
+        cropStart(img, opts, done);
+      };
+      img.onerror = function () { cropFallback(file, opts, done); };
+      img.src = String(fr.result || "");
+    };
+    fr.onerror = function () { cropFallback(file, opts, done); };
+    fr.readAsDataURL(file);
+  }
+
+  /* لو المتصفح مش قادر يفتح الصورة، نرجع للطريقة القديمة (تصغير وبس) */
+  function cropFallback(file, opts, done) {
+    var cb = function (dataUrl) {
+      if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
+      done(dataUrl);
+    };
+    if (opts.kind === "banner") shrinkImage(file, cb, 1400);
+    else pickPhoto(file, cb);
+  }
+
+  function cropStart(img, opts, done) {
+    var ar = opts.aspect || 1;
+    var stage = $("cropStage");
+    var frame = $("cropFrame");
+    var canvas = $("cropCanvas");
+
+    var maxW = Math.max(180, stage.clientWidth - 8);
+    var maxH = Math.max(140, Math.min(window.innerHeight * 0.42, 400));
+    var w = Math.min(maxW, maxH * ar);
+    var h = w / ar;
+    frame.style.width = Math.round(w) + "px";
+    frame.style.height = Math.round(h) + "px";
+
+    var base = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    crop = {
+      img: img,
+      w: w,
+      h: h,
+      base: base,
+      zoom: 1,
+      x: (w - img.naturalWidth * base) / 2,
+      y: (h - img.naturalHeight * base) / 2,
+      outW: opts.outW || 1000,
+      done: done,
+      dpr: Math.min(window.devicePixelRatio || 1, 2.5)
+    };
+    crop.outH = Math.round(crop.outW / ar);
+
+    canvas.width = Math.round(w * crop.dpr);
+    canvas.height = Math.round(h * crop.dpr);
+    canvas.style.width = Math.round(w) + "px";
+    canvas.style.height = Math.round(h) + "px";
+
+    $("cropTitle").textContent = opts.title || "ظبط الصورة";
+    $("cropRange").value = "100";
+    $("cropModal").hidden = false;
+    document.body.style.overflow = "hidden";
+    cropDraw();
+    if (!cropBound) { cropBind(); cropBound = true; }
+  }
+
+  function cropDraw() {
+    if (!crop) return;
+    var canvas = $("cropCanvas");
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(crop.dpr, 0, 0, crop.dpr, 0, 0);
+    ctx.fillStyle = "#241811";
+    ctx.fillRect(0, 0, crop.w, crop.h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      crop.img,
+      crop.x,
+      crop.y,
+      crop.img.naturalWidth * crop.base * crop.zoom,
+      crop.img.naturalHeight * crop.base * crop.zoom
+    );
+  }
+
+  function cropClamp() {
+    if (!crop) return;
+    var iw = crop.img.naturalWidth * crop.base * crop.zoom;
+    var ih = crop.img.naturalHeight * crop.base * crop.zoom;
+    crop.x = Math.min(0, Math.max(crop.w - iw, crop.x));
+    crop.y = Math.min(0, Math.max(crop.h - ih, crop.y));
+  }
+
+  function cropZoom(z, cx, cy) {
+    if (!crop) return;
+    z = Math.min(4, Math.max(1, z));
+    if (cx == null) { cx = crop.w / 2; cy = crop.h / 2; }
+    var k = z / crop.zoom;
+    crop.x = cx - (cx - crop.x) * k;
+    crop.y = cy - (cy - crop.y) * k;
+    crop.zoom = z;
+    cropClamp();
+    cropDraw();
+    var r = $("cropRange");
+    if (r) r.value = String(Math.round(z * 100));
+  }
+
+  function cropClose() {
+    $("cropModal").hidden = true;
+    document.body.style.overflow = "";
+    crop = null;
+  }
+
+  /* بنطلع الصورة بنفس حجم الإطار اللي شافه بالظبط */
+  function cropEncode() {
+    var w = crop.outW, h = crop.outH, q = 0.86, url = "";
+    for (var attempt = 0; attempt < 6; attempt++) {
+      var cv = document.createElement("canvas");
+      cv.width = w;
+      cv.height = h;
+      var ctx = cv.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      var sx = w / crop.w, sy = h / crop.h;
+      ctx.drawImage(
+        crop.img,
+        crop.x * sx,
+        crop.y * sy,
+        crop.img.naturalWidth * crop.base * crop.zoom * sx,
+        crop.img.naturalHeight * crop.base * crop.zoom * sy
+      );
+      url = cv.toDataURL("image/jpeg", q);
+      if (url.length <= 600000) return url;
+      if (q > 0.62) q = 0.62;
+      else { w = Math.round(w * 0.75); h = Math.round(h * 0.75); }
+    }
+    return url;
+  }
+
+  function cropDist(a, b) {
+    var dx = a.clientX - b.clientX, dy = a.clientY - b.clientY;
+    return Math.sqrt(dx * dx + dy * dy) || 1;
+  }
+
+  function cropBind() {
+    var canvas = $("cropCanvas");
+    var drag = null, pinch = null;
+
+    $("cropCancel").addEventListener("click", cropClose);
+    $("cropModal").addEventListener("click", function (ev) {
+      if (ev.target === $("cropModal")) cropClose();
+    });
+    $("cropReset").addEventListener("click", function () {
+      if (!crop) return;
+      crop.zoom = 1;
+      crop.x = (crop.w - crop.img.naturalWidth * crop.base) / 2;
+      crop.y = (crop.h - crop.img.naturalHeight * crop.base) / 2;
+      cropClamp();
+      cropDraw();
+      $("cropRange").value = "100";
+    });
+    $("cropIn").addEventListener("click", function () { cropZoom((crop ? crop.zoom : 1) * 1.25); });
+    $("cropOut").addEventListener("click", function () { cropZoom((crop ? crop.zoom : 1) / 1.25); });
+    $("cropRange").addEventListener("input", function () {
+      cropZoom(Number(this.value) / 100);
+    });
+    $("cropSave").addEventListener("click", function () {
+      if (!crop) return;
+      var dataUrl = cropEncode();
+      var done = crop.done;
+      cropClose();
+      if (dataUrl.length > 620000) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
+      done(dataUrl);
+    });
+
+    /* لمس: سحب بصبع، وتكبير بصبعين */
+    canvas.addEventListener("touchstart", function (ev) {
+      if (!crop) return;
+      if (ev.touches.length === 1) {
+        pinch = null;
+        drag = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, sx: crop.x, sy: crop.y };
+      } else if (ev.touches.length === 2) {
+        drag = null;
+        pinch = { d: cropDist(ev.touches[0], ev.touches[1]), z: crop.zoom };
+      }
+      if (ev.cancelable) ev.preventDefault();
+    }, { passive: false });
+
+    canvas.addEventListener("touchmove", function (ev) {
+      if (!crop) return;
+      if (ev.touches.length === 2 && pinch) {
+        cropZoom(pinch.z * (cropDist(ev.touches[0], ev.touches[1]) / pinch.d));
+      } else if (drag && ev.touches.length === 1) {
+        crop.x = drag.sx + (ev.touches[0].clientX - drag.x);
+        crop.y = drag.sy + (ev.touches[0].clientY - drag.y);
+        cropClamp();
+        cropDraw();
+      }
+      if (ev.cancelable) ev.preventDefault();
+    }, { passive: false });
+
+    canvas.addEventListener("touchend", function (ev) {
+      if (!ev.touches || !ev.touches.length) { drag = null; pinch = null; return; }
+      if (ev.touches.length === 1 && crop) {
+        pinch = null;
+        drag = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, sx: crop.x, sy: crop.y };
+      }
+    });
+
+    /* ماوس للكمبيوتر */
+    canvas.addEventListener("mousedown", function (ev) {
+      if (!crop) return;
+      drag = { x: ev.clientX, y: ev.clientY, sx: crop.x, sy: crop.y };
+      ev.preventDefault();
+    });
+    window.addEventListener("mousemove", function (ev) {
+      if (!drag || !crop) return;
+      crop.x = drag.sx + (ev.clientX - drag.x);
+      crop.y = drag.sy + (ev.clientY - drag.y);
+      cropClamp();
+      cropDraw();
+    });
+    window.addEventListener("mouseup", function () { drag = null; });
+    canvas.addEventListener("wheel", function (ev) {
+      if (!crop) return;
+      ev.preventDefault();
+      var r = canvas.getBoundingClientRect();
+      cropZoom(crop.zoom * (ev.deltaY < 0 ? 1.12 : 0.89), ev.clientX - r.left, ev.clientY - r.top);
+    }, { passive: false });
+  }
+
   /* ---------- المنيو ---------- */
   function renderMenuTab() {
     var cats = (state.data.categories || []);
@@ -1058,8 +1299,7 @@
       pick.addEventListener("change", function () {
         var f = pick.files && pick.files[0];
         if (!f) return;
-        toast("بنجهّز الصورة…");
-        pickPhoto(f, function (dataUrl) {
+        openCropper(f, { kind: "item", aspect: 1, outW: 800, title: "ظبط صورة الصنف" }, function (dataUrl) {
           if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
           var b64 = dataUrl.split(",")[1];
           sb.rpc("photo_save", {
@@ -1115,7 +1355,7 @@
 
       '<div class="panel" style="margin-top:14px">' +
       '<h2>صورة البانر</h2>' +
-      '<p class="muted" style="margin-bottom:12px">بتظهر أعلى المنيو فوق الأقسام. أحسن مقاس: عرض ١٢٠٠ بكسل.</p>' +
+      '<p class="muted" style="margin-bottom:12px">بتظهر أعلى المنيو فوق الأقسام. بعد ما تختار الصورة تقدر تقرّبها وتحرّكها، والإطار اللي هيظهر لك هو نفسه اللي هيشوفه العميل (عرض ٢ × ارتفاع ١).</p>' +
       '<div class="bannerprev" id="bannerPrev">' +
         (state.bannerUrl
           ? '<img src="' + state.bannerUrl + '" alt="" />'
@@ -1162,8 +1402,7 @@
       bf.addEventListener("change", function () {
         var f = bf.files && bf.files[0];
         if (!f) return;
-        toast("بنجهّز الصورة…");
-        shrinkImage(f, function (dataUrl) {
+        openCropper(f, { kind: "banner", aspect: 2, outW: 1400, title: "ظبط صورة البانر" }, function (dataUrl) {
           if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
           var b64 = dataUrl.split(",")[1];
           sb.rpc("banner_save", { p_slug: CFG.slug, p_pass: state.pass, p_mime: "image/jpeg", p_data: b64 })
@@ -1175,7 +1414,7 @@
               renderTab();
               toast("البانر اتحفظ");
             }).catch(function () { toast("مش عارف أحفظ البانر"); });
-        }, 1200);
+        });
       });
     }
     var bd = $("bannerDel");

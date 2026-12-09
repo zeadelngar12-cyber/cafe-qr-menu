@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css?v=3" />
-<link rel="stylesheet" href="admin.css?v=7" />
+<link rel="stylesheet" href="admin.css?v=8" />
 </head>
 <body class="admin">
 
@@ -85,8 +85,33 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<div class="crop" id="cropModal" role="dialog" aria-modal="true" aria-labelledby="cropTitle" hidden>
+  <div class="crop__card">
+    <div class="crop__head">
+      <h2 id="cropTitle">ظبط الصورة</h2>
+      <button class="crop__x" id="cropCancel" type="button" aria-label="إلغاء">✕</button>
+    </div>
+    <p class="crop__hint" id="cropHint">الإطار ده هو اللي هيظهر للعميل. حرّك الصورة بصباعك وقرّبها بالمفتاح تحت.</p>
+    <div class="crop__stage" id="cropStage">
+      <div class="crop__frame" id="cropFrame">
+        <canvas id="cropCanvas"></canvas>
+        <span class="crop__grid" aria-hidden="true"></span>
+      </div>
+    </div>
+    <div class="crop__zoom">
+      <button type="button" id="cropOut" aria-label="تصغير">−</button>
+      <input id="cropRange" type="range" min="100" max="400" step="1" value="100" aria-label="تكبير الصورة" />
+      <button type="button" id="cropIn" aria-label="تكبير">+</button>
+    </div>
+    <div class="row2">
+      <button class="btn btn--dark btn--sm" id="cropSave" type="button">حفظ الصورة</button>
+      <button class="btn btn--ghost btn--sm" id="cropReset" type="button">رجّع زي الأول</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="manager.js?v=15"></script>
+<script src="manager.js?v=16"></script>
 </body>
 </html>

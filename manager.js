@@ -419,15 +419,23 @@
       return '<div class="srow" data-pick="' + idx + '">' +
         '<span class="srow__name">' + esc(r.item.name) + '<small>' + esc(r.cat) + '</small></span>' +
         '<span class="srow__price">' + money(r.item.price) + '</span>' +
-        '<button class="iconbtn" type="button" data-pick="' + idx + '" aria-label="ضيف">+</button>' +
+        '<button class="iconbtn" type="button" aria-label="ضيف">+</button>' +
         '</div>';
     }).join("");
 
-    box.querySelectorAll("[data-pick]").forEach(function (el) {
+    box.querySelectorAll(".srow").forEach(function (el) {
       el.addEventListener("click", function () {
         var r = res[Number(el.dataset.pick)];
         if (!r) return;
-        api("tab_add", { tab_id: tabId, item_id: r.item.id, qty: 1 }).then(function () {
+        /* لو الصنف موجود في الحساب بنفس السعر، نزوّد الكمية بدل ما نضيف سطر جديد */
+        var cur = findTab(tabId);
+        var same = ((cur && cur.items) || []).filter(function (x) {
+          return x.name === r.item.name && Number(x.price) === Number(r.item.price);
+        })[0];
+        var call = same
+          ? api("tab_item_qty", { id: same.id, qty: Math.min(99, same.qty + 1) })
+          : api("tab_add", { tab_id: tabId, item_id: r.item.id, qty: 1 });
+        call.then(function () {
           state.refocusSearch = true;
           reloadTabs(function () { toast("اتضاف: " + r.item.name); });
         }).catch(function () { toast("مش عارف أضيف"); });

@@ -96,7 +96,7 @@
     });
   }
 
-  function control(key, item, price) {
+  function control(key, item, price, label) {
     var el = document.createElement("div");
     var line = state.cart[key];
     if (line && line.qty > 0) {
@@ -108,7 +108,7 @@
       btns[1].addEventListener("click", function () { add(item, price, -1); });
     } else {
       el.className = "price";
-      el.textContent = money(price) + " " + CUR;
+      el.textContent = (label ? label + " · " : "") + money(price) + " " + CUR;
       el.setAttribute("role", "button");
       el.setAttribute("tabindex", "0");
       el.addEventListener("click", function () { add(item, price, +1); });
@@ -153,12 +153,14 @@
 
         var prices = document.createElement("div");
         prices.className = "item__prices";
-        var k1 = it.id + ":" + it.price;
-        prices.appendChild(control(k1, it, Number(it.price)));
-        if (it.price2 != null) {
-          var k2 = it.id + ":" + it.price2;
-          prices.appendChild(control(k2, it, Number(it.price2)));
-        }
+        var plist = (it.prices && it.prices.length)
+          ? it.prices
+          : [{ label: null, price: it.price }].concat(it.price2 != null ? [{ label: null, price: it.price2 }] : []);
+        plist.forEach(function (p) {
+          if (p.price == null || p.price === "") return;
+          var k = it.id + ":" + p.price;
+          prices.appendChild(control(k, it, Number(p.price), p.label));
+        });
         row.appendChild(prices);
         list.appendChild(row);
       });

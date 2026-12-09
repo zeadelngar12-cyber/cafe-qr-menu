@@ -116,3 +116,12 @@ body.admin{padding-bottom:40px}
 .qty--light button{color:#3b2a1d}
 .qty--light span{color:#3b2a1d}
 .editor__title{font-weight:800;font-size:14px;margin-bottom:10px}
+
+/* ---------- صورة الصنف ---------- */
+.mitem__cam{font-size:11px;margin-inline-start:6px;opacity:.75}
+.photoedit{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+.photoedit__prev{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;color:var(--ink-soft)}
+.photoedit__prev img{width:72px;height:72px;object-fit:cover;border-radius:12px;box-shadow:var(--shadow-sm)}
+.photoedit__on{color:#1c7a3e;font-weight:700}
+.photoedit__off{color:#a08b78}
+.photoedit__pick{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;width:auto}

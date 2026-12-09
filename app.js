@@ -14,8 +14,11 @@
     categories: [],
     cart: {},          // "id:price" -> {id, name, price, qty}
     mode: "inside",
-    controls: {}       // "id:price" -> element
+    controls: {},      // "id:price" -> element
+    photoIds: null     // أصناف عندها صور
   };
+
+  var photoCache = {};
 
   /* ---------- أدوات ---------- */
   function money(n) { return String(Math.round(Number(n) * 100) / 100); }
@@ -169,6 +172,56 @@
     }
     renderChips();
     syncControls();
+    if (state.photoIds) markPhotos(); else loadPhotoIds();
+  }
+
+  /* ---------- صور الأصناف (بتتحمّل لما الصنف يبان في الشاشة) ---------- */
+  function loadPhotoIds() {
+    return sb.rpc("photos_list", { p_slug: CFG.slug }).then(function (res) {
+      var d = (res && res.data) || {};
+      state.photoIds = (d && d.ids) ? d.ids.map(String) : [];
+      markPhotos();
+    }).catch(function () { state.photoIds = []; });
+  }
+
+  function markPhotos() {
+    if (!state.photoIds || !state.photoIds.length) return;
+    var set = {};
+    state.photoIds.forEach(function (id) { set[String(id)] = 1; });
+
+    var io = ("IntersectionObserver" in window)
+      ? new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) {
+            if (en.isIntersecting) { io.unobserve(en.target); fetchPhoto(en.target); }
+          });
+        }, { rootMargin: "300px" })
+      : null;
+
+    Array.prototype.forEach.call(document.querySelectorAll(".item"), function (row) {
+      var id = String(row.dataset.id);
+      if (!set[id] || row.querySelector(".item__photo")) return;
+      var img = document.createElement("img");
+      img.className = "item__photo is-loading";
+      img.alt = "";
+      img.dataset.photoFor = id;
+      row.insertBefore(img, row.firstChild);
+      if (io) io.observe(img); else fetchPhoto(img);
+    });
+  }
+
+  function fetchPhoto(img) {
+    var id = img.dataset.photoFor;
+    if (photoCache[id]) { img.src = photoCache[id]; img.classList.remove("is-loading"); return; }
+    sb.rpc("item_photo", { p_slug: CFG.slug, p_item_id: Number(id) }).then(function (res) {
+      var d = (res && res.data) || {};
+      if (!d || !d.ok || !d.data) throw new Error("none");
+      var url = "data:" + (d.mime || "image/jpeg") + ";base64," + d.data;
+      photoCache[id] = url;
+      img.src = url;
+      img.classList.remove("is-loading");
+    }).catch(function () {
+      if (img.parentNode) img.parentNode.removeChild(img);
+    });
   }
 
   function syncControls() {

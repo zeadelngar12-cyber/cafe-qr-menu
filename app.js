@@ -274,6 +274,7 @@
       '<label class="field"><span>اسمك</span><input id="fName" type="text" autocomplete="name" placeholder="عشان ننادي عليك" /></label>' +
       '<label class="field" id="wrapTable"><span>رقم الترابيزة أو اسم الترابيزة</span><input id="fTable" type="text" placeholder="مثال: ٧ أو ترابيزة الشباك" /></label>' +
       '<label class="field" id="wrapAddr" hidden><span>العنوان</span><textarea id="fAddr" placeholder="اكتب العنوان بالتفصيل"></textarea></label>' +
+      '<label class="field" id="wrapPhone" hidden><span>رقم الموبايل</span><input id="fPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="01xxxxxxxxx" /></label>' +
       '<label class="field"><span>ملاحظات على الطلب (اختياري)</span><textarea id="fNote" placeholder="مثال: سكر زيادة، بدون ثلج"></textarea></label>' +
       '<p class="err" id="fErr"></p>' +
       '<button class="btn btn--dark" id="sendOrder" type="button">إرسال الطلب · ' + money(cartTotal()) + " " + CUR + '</button>' +
@@ -288,9 +289,11 @@
       seg.querySelectorAll("button").forEach(function (x) { x.classList.toggle("is-on", x === b); });
       $("wrapTable").hidden = state.mode !== "inside";
       $("wrapAddr").hidden = state.mode !== "outside";
+      $("wrapPhone").hidden = state.mode !== "outside";
     });
     $("wrapTable").hidden = state.mode !== "inside";
     $("wrapAddr").hidden = state.mode !== "outside";
+    $("wrapPhone").hidden = state.mode !== "outside";
 
     $("backCart").addEventListener("click", renderCart);
     $("sendOrder").addEventListener("click", sendOrder);
@@ -300,6 +303,7 @@
     var name = ($("fName").value || "").trim();
     var table = ($("fTable").value || "").trim();
     var addr = ($("fAddr").value || "").trim();
+    var phone = ($("fPhone").value || "").trim();
     var note = ($("fNote").value || "").trim();
     var err = $("fErr");
     err.textContent = "";
@@ -307,6 +311,8 @@
     if (!name) { err.textContent = "اكتب اسمك الأول."; $("fName").focus(); return; }
     if (state.mode === "inside" && !table) { err.textContent = "اكتب رقم الترابيزة أو اسمها."; $("fTable").focus(); return; }
     if (state.mode === "outside" && !addr) { err.textContent = "اكتب العنوان عشان نوصّلك."; $("fAddr").focus(); return; }
+    if (state.mode === "outside" && !phone) { err.textContent = "اكتب رقم موبايلك عشان نقدر نكلمك."; $("fPhone").focus(); return; }
+    if (state.mode === "outside" && phone.replace(/[^0-9]/g, "").length < 8) { err.textContent = "رقم الموبايل مش مظبوط."; $("fPhone").focus(); return; }
 
     var btn = $("sendOrder");
     btn.disabled = true;
@@ -320,6 +326,7 @@
       p_mode: state.mode,
       p_table: state.mode === "inside" ? table : null,
       p_address: state.mode === "outside" ? addr : null,
+      p_phone: state.mode === "outside" ? phone : null,
       p_note: note || null,
       p_items: items
     }).then(function (res) {
@@ -329,7 +336,7 @@
       state.cart = {};
       saveCart();
       syncControls();
-      renderDone(d, name, table, addr, note);
+      renderDone(d, name, table, addr, note, phone);
     }).catch(function (e) {
       btn.disabled = false;
       btn.textContent = "إرسال الطلب · " + money(cartTotal()) + " " + CUR;
@@ -338,7 +345,7 @@
     });
   }
 
-  function renderDone(order, name, table, addr, note) {
+  function renderDone(order, name, table, addr, note, phone) {
     var lines = (order.items || []).map(function (l) {
       return '<div class="line"><div class="line__name">' + esc(l.name) + ' × ' + l.qty + '</div>' +
         '<div class="line__sum">' + money(l.price * l.qty) + " " + CUR + '</div></div>';
@@ -349,7 +356,7 @@
       '<h2 id="sheetTitle">وصلنا طلبك، ' + esc(name) + '</h2>' +
       '<p class="sub">' + (state.mode === "inside"
         ? "هنجهزّه وننادي عليك على ترابيزة " + esc(table)
-        : "هنجهزه ونبعته على العنوان اللي كتبته") + '</p>' +
+        : "هنجهزه ونبعته على العنوان اللي كتبته، وهنكلمك على " + esc(phone || "")) + '</p>' +
       '</div>' +
       lines +
       (note ? '<div class="line"><div class="line__name">ملاحظاتك<small>' + esc(note) + '</small></div></div>' : "") +

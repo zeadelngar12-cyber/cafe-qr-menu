@@ -97,6 +97,12 @@
   }
 
   function control(key, item, price, label) {
+    if (label === undefined || label === null) {
+      var ps = (item && item.prices) || [];
+      for (var pi = 0; pi < ps.length; pi++) {
+        if (Number(ps[pi].price) === Number(price) && ps[pi].label) { label = ps[pi].label; break; }
+      }
+    }
     var el = document.createElement("div");
     var line = state.cart[key];
     if (line && line.qty > 0) {

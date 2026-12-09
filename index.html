@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>المنيو</title>
+<meta name="theme-color" content="#f3e6cf" />
+<meta name="description" content="منيو الكافيه — اختار طلبك وابعته" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand__mark" id="brandMark" aria-hidden="true">F</div>
+    <div class="brand__text">
+      <h1 class="brand__name" id="cafeName">المنيو</h1>
+      <p class="brand__tag" id="cafeTag">اختار طلبك وابعته</p>
+    </div>
+  </div>
+</header>
+
+<nav class="chips" id="chips" aria-label="أقسام المنيو"></nav>
+
+<main class="menu" id="menu">
+  <div class="skeleton" id="skeleton">
+    <div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>
+  </div>
+</main>
+
+<div class="cartbar" id="cartbar" hidden>
+  <button class="cartbar__btn" id="openCart" type="button">
+    <span class="cartbar__count" id="cartCount">0</span>
+    <span class="cartbar__label">عرض السلة</span>
+    <span class="cartbar__total"><b id="cartTotal">0</b> ج</span>
+  </button>
+</div>
+
+<div class="sheetwrap" id="sheetwrap" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet__grip" id="sheetGrip"></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

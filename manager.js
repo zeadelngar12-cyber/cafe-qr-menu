@@ -519,6 +519,20 @@
     img.src = url;
   }
 
+  /* بيقرا الصورة زي ما هي لو حجمها مناسب، ولو كبيرة بيصغّرها */
+  function pickPhoto(file, cb) {
+    try {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var dataUrl = String(fr.result || "");
+        if (dataUrl && dataUrl.length <= 600000) { cb(dataUrl); return; }
+        shrinkImage(file, cb);
+      };
+      fr.onerror = function () { cb(null); };
+      fr.readAsDataURL(file);
+    } catch (e) { cb(null); }
+  }
+
   /* ---------- المنيو ---------- */
   function renderMenuTab() {
     var cats = (state.data.categories || []);
@@ -700,7 +714,7 @@
         var f = pick.files && pick.files[0];
         if (!f) return;
         toast("بنجهّز الصورة…");
-        shrinkImage(f, function (dataUrl) {
+        pickPhoto(f, function (dataUrl) {
           if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
           var b64 = dataUrl.split(",")[1];
           sb.rpc("photo_save", {

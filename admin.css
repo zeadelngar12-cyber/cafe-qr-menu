@@ -143,3 +143,8 @@ body.admin{padding-bottom:40px}
 }
 .srow__size:active{transform:translateY(1px);box-shadow:0 1px 0 #d8c3a2}
 .titem__size{font-size:11px;color:#8a7561;font-weight:600}
+
+/* معاينة البانر */
+.bannerprev{margin-top:6px;border-radius:14px;overflow:hidden;background:#f4ead8;min-height:70px;display:flex;align-items:center;justify-content:center}
+.bannerprev img{display:block;width:100%;height:auto;max-height:170px;object-fit:cover}
+.bannerprev .muted{padding:18px 10px;font-size:13px}

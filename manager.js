@@ -11,7 +11,7 @@
   var PASS_KEY = "pass_" + CFG.slug;
 
   var state = {
-    pass: null, data: null, tab: "orders", onlyNew: false,
+    pass: null, data: null, tab: "orders", onlyNew: false, bannerUrl: null,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false
   };
@@ -149,6 +149,7 @@
     }
     renderTab();
     loadPhotos();
+    loadBanner().then(function () { if (state.tab === "settings") renderTab(); });
     loadPrices();
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(refreshOrders, 15000);
@@ -577,6 +578,15 @@
   }
 
   /* ---------- صور الأصناف ---------- */
+  function loadBanner() {
+    return sb.rpc("banner_get", { p_slug: CFG.slug }).then(function (res) {
+      var d = (res && res.data) || {};
+      state.bannerUrl = (d && d.ok && d.has && d.data)
+        ? "data:" + (d.mime || "image/jpeg") + ";base64," + d.data
+        : null;
+    }).catch(function () { state.bannerUrl = null; });
+  }
+
   function loadPhotos(done) {
     sb.rpc("photos_list", { p_slug: CFG.slug }).then(function (res) {
       var d = (res && res.data) || {};
@@ -588,12 +598,12 @@
   }
 
   /* بنصغّر الصورة في الموبايل قبل الرفع: أقصى عرض ٨٠٠ بكسل و JPEG */
-  function shrinkImage(file, cb) {
+  function shrinkImage(file, cb, maxSide) {
     var url = URL.createObjectURL(file);
     var img = new Image();
     img.onload = function () {
       try {
-        var max = 800;
+        var max = maxSide || 800;
         var w = img.naturalWidth || 800, h = img.naturalHeight || 800;
         var sc = Math.min(1, max / Math.max(w, h));
         var cv = document.createElement("canvas");
@@ -869,6 +879,23 @@
       '</div>' +
 
       '<div class="panel" style="margin-top:14px">' +
+      '<h2>صورة البانر</h2>' +
+      '<p class="muted" style="margin-bottom:12px">بتظهر أعلى المنيو فوق الأقسام. أحسن مقاس: عرض ١٢٠٠ بكسل.</p>' +
+      '<div class="bannerprev" id="bannerPrev">' +
+        (state.bannerUrl
+          ? '<img src="' + state.bannerUrl + '" alt="" />'
+          : '<span class="muted">مفيش صورة بانر دلوقتي</span>') +
+      '</div>' +
+      '<div class="row2" style="margin-top:10px">' +
+        '<label class="btn btn--ghost btn--sm photoedit__pick">' +
+          (state.bannerUrl ? 'تغيير البانر' : 'ارفع صورة بانر') +
+          '<input id="bannerFile" type="file" accept="image/*" hidden />' +
+        '</label>' +
+        (state.bannerUrl ? '<button class="btn btn--ghost btn--sm" id="bannerDel" type="button" style="color:#a52a1e">امسح البانر</button>' : '') +
+      '</div>' +
+      '</div>' +
+
+      '<div class="panel" style="margin-top:14px">' +
       '<h2>كلمة السر</h2>' +
       '<p class="muted" style="margin-bottom:14px">٨ حروف أو أرقام على الأقل. بتتحفظ مشفّرة، ومحدش يقدر يشوفها.</p>' +
       '<label class="field"><span>كلمة السر الحالية</span><input id="stPassOld" type="password" autocomplete="current-password" dir="ltr" /></label>' +
@@ -894,6 +921,41 @@
         toast("اتحفظ");
       }).catch(function () { toast("مش عارف أحفظ"); });
     });
+
+    var bf = $("bannerFile");
+    if (bf) {
+      bf.addEventListener("change", function () {
+        var f = bf.files && bf.files[0];
+        if (!f) return;
+        toast("بنجهّز الصورة…");
+        shrinkImage(f, function (dataUrl) {
+          if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
+          var b64 = dataUrl.split(",")[1];
+          sb.rpc("banner_save", { p_slug: CFG.slug, p_pass: state.pass, p_mime: "image/jpeg", p_data: b64 })
+            .then(function (res) {
+              var d = (res && res.data) || {};
+              if (!d.ok) throw new Error(d.error || "failed");
+              return loadBanner();
+            }).then(function () {
+              renderTab();
+              toast("البانر اتحفظ");
+            }).catch(function () { toast("مش عارف أحفظ البانر"); });
+        }, 1200);
+      });
+    }
+    var bd = $("bannerDel");
+    if (bd) {
+      bd.addEventListener("click", function () {
+        sb.rpc("banner_del", { p_slug: CFG.slug, p_pass: state.pass }).then(function (res) {
+          var d = (res && res.data) || {};
+          if (!d.ok) throw new Error(d.error || "failed");
+          return loadBanner();
+        }).then(function () {
+          renderTab();
+          toast("البانر اتمسح");
+        }).catch(function () { toast("مش عارف أمسحه"); });
+      });
+    }
 
     $("stPassSave").addEventListener("click", function () {
       var oldp = ($("stPassOld").value || "");

@@ -31,12 +31,31 @@
 <main class="adm-wrap" id="loginView">
   <div class="panel">
     <h2>دخول صاحب الكافيه</h2>
-    <p class="muted">اكتب الرقم السري بتاعك.</p>
-    <label class="field"><span>الرقم السري</span>
-      <input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" dir="ltr" />
+    <p class="muted">اكتب كلمة السر بتاعتك.</p>
+    <label class="field"><span>كلمة السر</span>
+      <input id="passInput" type="password" autocomplete="current-password" dir="ltr" />
     </label>
     <p class="err" id="loginErr"></p>
     <button class="btn btn--dark" id="loginBtn" type="button">دخول</button>
+  </div>
+</main>
+
+<!-- أول مرة: تفعيل اللوحة -->
+<main class="adm-wrap" id="setupView" hidden>
+  <div class="panel">
+    <h2>تفعيل اللوحة أول مرة</h2>
+    <p class="muted">اكتب كود التفعيل اللي وصلك، واختار كلمة سر قوية. الكود بيتحرق بعد أول استخدام.</p>
+    <label class="field"><span>كود التفعيل</span>
+      <input id="suCode" type="text" autocomplete="one-time-code" dir="ltr" />
+    </label>
+    <label class="field"><span>كلمة السر الجديدة (٨ حروف أو أرقام على الأقل)</span>
+      <input id="suPass" type="password" autocomplete="new-password" dir="ltr" />
+    </label>
+    <label class="field"><span>تأكيد كلمة السر</span>
+      <input id="suPass2" type="password" autocomplete="new-password" dir="ltr" />
+    </label>
+    <p class="err" id="suErr"></p>
+    <button class="btn btn--dark" id="suBtn" type="button">تفعيل</button>
   </div>
 </main>
 
@@ -58,6 +77,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="manager.js?v=10"></script>
+<script src="manager.js?v=11"></script>
 </body>
 </html>

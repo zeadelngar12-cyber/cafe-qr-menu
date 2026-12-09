@@ -40,6 +40,15 @@
     return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit" }) + " · " + t;
   }
 
+  function rpcStrict(name, args) {
+    return sb.rpc(name, args).then(function (res) {
+      if (res && res.error) throw res.error;
+      var d = (res && res.data) || {};
+      if (d.ok === false) throw new Error(d.error || "failed");
+      return d;
+    });
+  }
+
   function api(action, payload) {
     return sb.rpc("manager_call", {
       p_slug: CFG.slug,
@@ -793,20 +802,15 @@
       var save = id
         ? api("item_save", { id: id, name: name, price: first, price2: second })
             .then(function () {
-              return sb.rpc("prices_set", {
+              return rpcStrict("prices_set", {
                 p_slug: CFG.slug, p_pass: state.pass, p_item_id: id, p_prices: rows
-              }).then(function (res) {
-                if (res && res.error) return { data: { ok: true, partial: true } };
-                return res;
               });
             })
-        : sb.rpc("item_add_full", {
+        : rpcStrict("item_add_full", {
             p_slug: CFG.slug, p_pass: state.pass, p_category_id: catId, p_name: name, p_prices: rows
           });
 
-      save.then(function (res) {
-        var d = (res && res.data) || {};
-        if (d && d.ok === false) throw new Error(d.error || "failed");
+      save.then(function () {
         return api("bootstrap");
       }).then(function (d) {
         state.data = d;

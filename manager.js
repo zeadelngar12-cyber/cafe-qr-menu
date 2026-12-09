@@ -301,13 +301,29 @@
     });
   }
 
+  /* بحث مرن: بيشيل التشكيل وبيوحّد الألف والياء والتاء المربوطة،
+     وكل كلمة في البحث لازم تكون موجودة في اسم الصنف */
+  function normAr(s) {
+    return String(s || "")
+      .replace(/[\u064B-\u0652\u0640]/g, "")
+      .replace(/[أإآٱ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  }
+
   function searchMenu(q) {
     var out = [];
-    var needle = q.trim();
-    if (!needle) return out;
+    var words = normAr(q).split(" ").filter(Boolean);
+    if (!words.length) return out;
     (state.data.categories || []).forEach(function (c) {
       (c.items || []).forEach(function (i) {
-        if (!i.hidden && i.name.indexOf(needle) > -1) out.push({ item: i, cat: c.name });
+        if (i.hidden) return;
+        var name = normAr(i.name);
+        var ok = words.every(function (w) { return name.indexOf(w) > -1; });
+        if (ok) out.push({ item: i, cat: c.name });
       });
     });
     return out.slice(0, 25);
@@ -327,7 +343,7 @@
       '</div>' +
 
       '<label class="field" style="margin-top:12px"><span>دوّر على صنف في المنيو</span>' +
-      '<input id="tabSearch" type="search" placeholder="اكتب اسم الصنف، مثال: تشيز كيك" value="' + esc(state.tabQuery) + '" /></label>' +
+      '<input id="tabSearch" type="search" placeholder="اكتب اسم الصنف، مثال: ميلك شوكليت" value="' + esc(state.tabQuery) + '" /></label>' +
       '<div id="tabResults"></div>' +
 
       '<div class="grouphead"><h2>أصناف الحساب</h2><span class="pill">' + items.length + '</span><div class="line"></div></div>' +

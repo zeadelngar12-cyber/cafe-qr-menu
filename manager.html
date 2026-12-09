@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css?v=3" />
-<link rel="stylesheet" href="admin.css?v=6" />
+<link rel="stylesheet" href="admin.css?v=7" />
 </head>
 <body class="admin">
 
@@ -61,6 +61,16 @@
 
 <!-- اللوحة -->
 <main class="adm-wrap" id="appView" hidden>
+
+  <!-- شريط تنبيه الطلب الجديد -->
+  <div class="alertbar" id="alertBar" role="alert" hidden>
+    <span class="alertbar__bell" aria-hidden="true">🔔</span>
+    <span class="alertbar__txt" id="alertTxt">طلب جديد وصل</span>
+    <button class="alertbar__btn" id="alertOpen" type="button">شوف الطلب</button>
+    <button class="alertbar__sound" id="alertSound" type="button" hidden>فعّل الصوت</button>
+    <button class="alertbar__mute" id="alertMute" type="button" aria-label="كتم التنبيه" title="كتم التنبيه">✕</button>
+  </div>
+
   <div class="tabs" id="tabs">
     <button class="tab is-on" data-tab="orders" type="button">الطلبات</button>
     <button class="tab" data-tab="tabs" type="button">الحسابات</button>
@@ -77,6 +87,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="manager.js?v=13"></script>
+<script src="manager.js?v=14"></script>
 </body>
 </html>

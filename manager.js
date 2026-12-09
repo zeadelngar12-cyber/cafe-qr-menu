@@ -16,7 +16,7 @@
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
     alert: { acks: {}, audio: null, lastBeep: 0, lastFull: 0, tick: 0,
-             pingOk: true, idsSig: "", beeps: 0, soundBlocked: false }
+             pingOk: true, idsSig: "", beeps: 0, soundBlocked: false, resuming: false }
   };
 
   function money(n) { return String(Math.round(Number(n) * 100) / 100); }
@@ -103,7 +103,24 @@
   }
   function chime() {
     var a = ensureAudio();
-    if (!a || a.state !== "running") { state.alert.soundBlocked = true; return false; }
+    if (!a) { state.alert.soundBlocked = true; return false; }
+    if (a.state !== "running") {
+      // المتصفح ممكن يفتح الصوت مقفول لحد أول لمسة — بنفكّه ونرن على طول لما يفتح
+      state.alert.soundBlocked = true;
+      if (!state.alert.resuming) {
+        state.alert.resuming = true;
+        try {
+          a.resume().then(function () {
+            state.alert.resuming = false;
+            if (a.state === "running" && unackedOrders().length) {
+              state.alert.soundBlocked = false;
+              chime();
+            }
+          }).catch(function () { state.alert.resuming = false; });
+        } catch (e) { state.alert.resuming = false; }
+      }
+      return false;
+    }
     state.alert.soundBlocked = false;
     var t0 = a.currentTime + 0.02;
     [[880, 0], [1180, 0.18]].forEach(function (p) {

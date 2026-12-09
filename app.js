@@ -15,7 +15,8 @@
     cart: {},          // "id:price" -> {id, name, price, qty}
     mode: "inside",
     controls: {},      // "id:price" -> element
-    photoIds: null     // أصناف عندها صور
+    photoIds: null,    // أصناف عندها صور
+    activeCat: null    // القسم المفتوح دلوقتي
   };
 
   var photoCache = {};
@@ -48,6 +49,22 @@
   function cartTotal() { return cartLines().reduce(function (s, l) { return s + l.price * l.qty; }, 0); }
 
   /* ---------- تحميل المنيو ---------- */
+  /* ---------- بانر المنيو (بيغيّره صاحب الكافيه من اللوحة) ---------- */
+  function loadBanner() {
+    var wrap = $("bannerWrap"), img = $("bannerImg");
+    if (!wrap || !img) return;
+    sb.rpc("banner_get", { p_slug: CFG.slug }).then(function (res) {
+      var d = (res && res.data) || {};
+      if (d && d.ok && d.has && d.data) {
+        img.src = "data:" + (d.mime || "image/jpeg") + ";base64," + d.data;
+        wrap.hidden = false;
+      } else {
+        img.removeAttribute("src");
+        wrap.hidden = true;
+      }
+    }).catch(function () { wrap.hidden = true; });
+  }
+
   function loadMenu() {
     return sb.rpc("menu_public", { p_slug: CFG.slug }).then(function (res) {
       if (res.error) throw res.error;
@@ -78,19 +95,32 @@
   }
 
   /* ---------- رسم المنيو ---------- */
+  /* القسم اللي بيتعرض دلوقتي: اللي اختاره العميل، أو أول قسم فيه أصناف */
+  function activeCategory() {
+    var list = state.categories.filter(function (c) { return c.items && c.items.length; });
+    if (!list.length) return null;
+    var found = list.filter(function (c) { return String(c.id) === String(state.activeCat); })[0];
+    return found || list[0];
+  }
+
   function renderChips() {
     var chips = $("chips");
     chips.innerHTML = "";
-    state.categories.forEach(function (cat, i) {
+    var active = activeCategory();
+    state.categories.forEach(function (cat) {
       if (!cat.items || !cat.items.length) return;
+      var on = active && String(cat.id) === String(active.id);
       var b = document.createElement("button");
       b.type = "button";
-      b.className = "chip" + (i === 0 ? " is-on" : "");
+      b.className = "chip" + (on ? " is-on" : "");
       b.textContent = cat.name;
       b.dataset.target = "cat-" + cat.id;
       b.addEventListener("click", function () {
-        var el = document.getElementById("cat-" + cat.id);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (on) return;
+        state.activeCat = cat.id;
+        renderMenu();
+        var cur = document.querySelector(".chip.is-on");
+        if (cur && cur.scrollIntoView) cur.scrollIntoView({ inline: "center", block: "nearest" });
       });
       chips.appendChild(b);
     });
@@ -135,57 +165,54 @@
     var wrap = $("menu");
     wrap.innerHTML = "";
     state.controls = {};
-    var any = false;
 
-    state.categories.forEach(function (cat) {
-      if (!cat.items || !cat.items.length) return;
-      any = true;
+    var cat = activeCategory();
+    if (!cat) {
+      wrap.innerHTML = '<p style="text-align:center;color:#6d5b4c;padding:30px 0">المنيو فاضي دلوقتي.</p>';
+      renderChips();
+      return;
+    }
 
-      var sect = document.createElement("section");
-      sect.className = "sect";
-      sect.id = "cat-" + cat.id;
-      sect.style.scrollMarginTop = "64px";
+    var sect = document.createElement("section");
+    sect.className = "sect";
+    sect.id = "cat-" + cat.id;
 
-      var head = document.createElement("div");
-      head.className = "sect__head";
-      head.innerHTML = '<h2 class="sect__title">' + esc(cat.name) + '</h2>' +
-        '<div class="sect__line"></div><span class="sect__count">' + cat.items.length + '</span>';
-      sect.appendChild(head);
+    var head = document.createElement("div");
+    head.className = "sect__head";
+    head.innerHTML = '<h2 class="sect__title">' + esc(cat.name) + '</h2>' +
+      '<div class="sect__line"></div><span class="sect__count">' + cat.items.length + '</span>';
+    sect.appendChild(head);
 
-      var list = document.createElement("div");
-      list.className = "items";
+    var list = document.createElement("div");
+    list.className = "items";
 
-      cat.items.forEach(function (it) {
-        var row = document.createElement("div");
-        row.className = "item";
-        row.dataset.id = it.id;
+    cat.items.forEach(function (it) {
+      var row = document.createElement("div");
+      row.className = "item";
+      row.dataset.id = it.id;
 
-        var nm = document.createElement("div");
-        nm.className = "item__name";
-        nm.textContent = it.name;
-        row.appendChild(nm);
+      var nm = document.createElement("div");
+      nm.className = "item__name";
+      nm.textContent = it.name;
+      row.appendChild(nm);
 
-        var prices = document.createElement("div");
-        prices.className = "item__prices";
-        var plist = (it.prices && it.prices.length)
-          ? it.prices
-          : [{ label: null, price: it.price }].concat(it.price2 != null ? [{ label: null, price: it.price2 }] : []);
-        plist.forEach(function (p) {
-          if (p.price == null || p.price === "") return;
-          var k = it.id + ":" + p.price;
-          prices.appendChild(control(k, it, Number(p.price), p.label));
-        });
-        row.appendChild(prices);
-        list.appendChild(row);
+      var prices = document.createElement("div");
+      prices.className = "item__prices";
+      var plist = (it.prices && it.prices.length)
+        ? it.prices
+        : [{ label: null, price: it.price }].concat(it.price2 != null ? [{ label: null, price: it.price2 }] : []);
+      plist.forEach(function (p) {
+        if (p.price == null || p.price === "") return;
+        var k = it.id + ":" + p.price;
+        prices.appendChild(control(k, it, Number(p.price), p.label));
       });
-
-      sect.appendChild(list);
-      wrap.appendChild(sect);
+      row.appendChild(prices);
+      list.appendChild(row);
     });
 
-    if (!any) {
-      wrap.innerHTML = '<p style="text-align:center;color:#6d5b4c;padding:30px 0">المنيو فاضي دلوقتي.</p>';
-    }
+    sect.appendChild(list);
+    wrap.appendChild(sect);
+
     renderChips();
     syncControls();
     if (state.photoIds) markPhotos(); else loadPhotoIds();
@@ -451,6 +478,7 @@
       if (e.target === $("sheetwrap")) closeSheet();
     });
 
+    loadBanner();
     loadMenu().then(function () {
       var sk = $("skeleton");
       if (sk) sk.remove();

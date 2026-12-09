@@ -351,8 +351,9 @@
       '<div class="grouphead"><h2>أصناف الحساب</h2><span class="pill">' + items.length + '</span><div class="line"></div></div>' +
       (items.length
         ? items.map(function (i) {
+            var lbl = labelForName(i.name, i.price);
             return '<div class="titem">' +
-              '<span class="titem__name">' + esc(i.name) + '</span>' +
+              '<span class="titem__name">' + esc(i.name) + (lbl ? ' <span class="titem__size">' + esc(lbl) + '</span>' : '') + '</span>' +
               '<span class="titem__price">' + money(i.price) + '</span>' +
               '<span class="qty qty--light"><button type="button" data-tplus="' + i.id + '">+</button><span>' + i.qty + '</span><button type="button" data-tminus="' + i.id + '">−</button></span>' +
               '<b class="titem__sum">' + money(i.price * i.qty) + '</b>' +
@@ -410,6 +411,25 @@
     });
   }
 
+  /* بيضيف سطر للحساب بالسعر المختار (لو الصنف ليه أكتر من سعر) */
+  function addLine(tabId, item, price, done) {
+    api("tabs").then(function (d) {
+      var tab = ((d && d.tabs) || []).filter(function (t) { return t.id === tabId; })[0];
+      /* لو الصنف موجود بنفس السعر بنزوّد كمية السطر نفسه، مش بنفتح سطر جديد */
+      var same = ((tab && tab.items) || []).filter(function (x) {
+        return x.name === item.name && Number(x.price) === Number(price);
+      })[0];
+      return same
+        ? api("tab_item_qty", { id: same.id, qty: Math.min(99, Number(same.qty) + 1) })
+        : api("tab_add", { tab_id: tabId, item_id: item.id, price: price, qty: 1 });
+    }).then(function () {
+      /* بعد ما نضيف: نقفل نتايج البحث ونفضّي الخانة، جاهز لبحث جديد */
+      state.tabQuery = "";
+      state.refocusSearch = true;
+      reloadTabs(function () { if (done) done(); });
+    }).catch(function () { toast("مش عارف أضيف"); });
+  }
+
   function paintResults(tabId) {
     var box = $("tabResults");
     if (!box) return;
@@ -418,35 +438,46 @@
     if (!res.length) { box.innerHTML = '<p class="hint">مفيش صنف بالاسم ده.</p>'; return; }
 
     box.innerHTML = res.map(function (r, idx) {
-      return '<div class="srow" data-pick="' + idx + '">' +
+      var rows = priceRowsFor(r.item).filter(function (p) { return p.price != null && p.price !== ""; });
+      if (!rows.length) rows = [{ label: "", price: r.item.price }];
+      var multi = rows.length > 1;
+      var right = multi
+        ? '<span class="srow__sizes">' + rows.map(function (p, pi) {
+            return '<button class="srow__size" type="button" data-row="' + idx + '" data-pi="' + pi + '">' +
+              (p.label ? esc(p.label) + " · " : "") + money(p.price) + '</button>';
+          }).join("") + '</span>'
+        : '<span class="srow__price">' + money(rows[0].price) + '</span>';
+      return '<div class="srow' + (multi ? " srow--multi" : "") + '" data-pick="' + idx + '">' +
         '<span class="srow__name">' + esc(r.item.name) + '<small>' + esc(r.cat) + '</small></span>' +
-        '<span class="srow__price">' + money(r.item.price) + '</span>' +
-        '<button class="iconbtn" type="button" aria-label="ضيف">+</button>' +
+        right +
+        (multi ? "" : '<button class="iconbtn" type="button" aria-label="ضيف">+</button>') +
         '</div>';
     }).join("");
 
-    box.querySelectorAll(".srow").forEach(function (el) {
+    /* الأصناف اللي ليها أكتر من سعر: الكاشير بيختار الحجم الأول */
+    box.querySelectorAll(".srow__size").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        if (b.dataset.busy) return;
+        var r = res[Number(b.dataset.row)];
+        if (!r) return;
+        var rows = priceRowsFor(r.item).filter(function (p) { return p.price != null && p.price !== ""; });
+        var p = rows[Number(b.dataset.pi)];
+        if (!p) return;
+        b.dataset.busy = "1";
+        addLine(tabId, r.item, Number(p.price), function () {
+          toast("اتضاف: " + r.item.name + (p.label ? " " + p.label : ""));
+        });
+      });
+    });
+
+    box.querySelectorAll(".srow:not(.srow--multi)").forEach(function (el) {
       el.addEventListener("click", function () {
         var r = res[Number(el.dataset.pick)];
         if (!r) return;
         if (el.dataset.busy) return;
         el.dataset.busy = "1";
-        /* بنقرا الحساب من السيرفر قبل ما نضيف: لو الصنف موجود بنفس السعر
-           بنزوّد كمية السطر نفسه، مش بنفتح سطر جديد */
-        api("tabs").then(function (d) {
-          var tab = ((d && d.tabs) || []).filter(function (t) { return t.id === tabId; })[0];
-          var same = ((tab && tab.items) || []).filter(function (x) {
-            return x.name === r.item.name && Number(x.price) === Number(r.item.price);
-          })[0];
-          return same
-            ? api("tab_item_qty", { id: same.id, qty: Math.min(99, Number(same.qty) + 1) })
-            : api("tab_add", { tab_id: tabId, item_id: r.item.id, qty: 1 });
-        }).then(function () {
-          /* بعد ما نضيف: نقفل نتايج البحث ونفضّي الخانة، جاهز لبحث جديد */
-          state.tabQuery = "";
-          state.refocusSearch = true;
-          reloadTabs(function () { toast("اتضاف: " + r.item.name); });
-        }).catch(function () { toast("مش عارف أضيف"); });
+        addLine(tabId, r.item, Number(r.item.price), function () { toast("اتضاف: " + r.item.name); });
       });
     });
   }
@@ -458,6 +489,24 @@
       state.prices = (d && d.prices) || {};
       if (done) done();
     }).catch(function () { if (done) done(); });
+  }
+
+  function labelFor(it, price) {
+    var rows = state.prices[String(it.id)] || [];
+    for (var li = 0; li < rows.length; li++) {
+      if (Number(rows[li].price) === Number(price) && rows[li].label) return rows[li].label;
+    }
+    return "";
+  }
+
+  function labelForName(name, price) {
+    var out = "";
+    ((state.data && state.data.categories) || []).forEach(function (c) {
+      (c.items || []).forEach(function (it) {
+        if (!out && it.name === name) out = labelFor(it, price);
+      });
+    });
+    return out;
   }
 
   function priceRowsFor(it) {

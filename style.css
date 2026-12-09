@@ -293,3 +293,7 @@ input,textarea,select{font:inherit;color:inherit}
 }
 .item__photo.is-loading{animation:photoShimmer 1.2s linear infinite}
 @keyframes photoShimmer{0%{background-position:0% 0}100%{background-position:200% 0}}
+
+/* بانر المنيو */
+.banner{margin:0 0 10px;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(90,60,30,.16)}
+.banner img{display:block;width:100%;height:auto;max-height:190px;object-fit:cover}

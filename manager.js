@@ -8,10 +8,10 @@
   var sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
   var $ = function (id) { return document.getElementById(id); };
   var CUR = CFG.currency || "ج";
-  var PIN_KEY = "pin_" + CFG.slug;
+  var PASS_KEY = "pass_" + CFG.slug;
 
   var state = {
-    pin: null, data: null, tab: "orders", onlyNew: false,
+    pass: null, data: null, tab: "orders", onlyNew: false,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false
   };
@@ -41,17 +41,19 @@
   }
 
   function api(action, payload) {
-    return sb.rpc("manager_api", {
+    return sb.rpc("manager_call", {
       p_slug: CFG.slug,
-      p_pin: state.pin,
+      p_pass: state.pass,
       p_action: action,
       p_payload: payload || {}
     }).then(function (res) {
       if (res.error) throw res.error;
       var d = res.data || {};
       if (d.ok === false) {
-        if (d.error === "auth") { logout(true); }
-        throw new Error(d.error || "failed");
+        var err = new Error(d.error || "failed");
+        err.data = d;
+        if (d.error === "bad" || d.error === "locked" || d.error === "setup") { logout(true); }
+        throw err;
       }
       return d;
     });
@@ -59,31 +61,80 @@
 
   /* ---------- الدخول ---------- */
   function login() {
-    var pin = ($("pinInput").value || "").trim();
-    if (!pin) { $("loginErr").textContent = "اكتب الرقم السري."; return; }
+    var pass = ($("passInput").value || "");
+    if (!pass) { $("loginErr").textContent = "اكتب كلمة السر."; return; }
     $("loginBtn").disabled = true;
     $("loginBtn").textContent = "بيدخل…";
-    state.pin = pin;
+    state.pass = pass;
     api("bootstrap").then(function (d) {
       state.data = d;
-      try { localStorage.setItem(PIN_KEY, pin); } catch (e) {}
+      try { sessionStorage.setItem(PASS_KEY, pass); } catch (e) {}
       $("loginErr").textContent = "";
       showApp();
-    }).catch(function () {
-      state.pin = null;
-      $("loginErr").textContent = "الرقم السري غلط. جرّب تاني.";
+    }).catch(function (e) {
+      var d = (e && e.data) || {};
+      state.pass = null;
+      if (d.error === "setup") {
+        $("loginErr").textContent = "";
+        showSetup();
+      } else if (d.error === "locked") {
+        $("loginErr").textContent = "مقفول مؤقتًا بعد محاولات غلط. جرّب تاني بعد " +
+          Math.max(1, Math.ceil((d.retry_in || 60) / 60)) + " دقيقة.";
+      } else if (d.error === "bad") {
+        $("loginErr").textContent = "كلمة السر غلط." +
+          (d.tries_left != null ? " فاضل " + d.tries_left + " محاولة قبل ما يتقفل." : "");
+      } else {
+        $("loginErr").textContent = "مش عارف أدخّلك دلوقتي. جرّب تاني.";
+      }
     }).then(function () {
       $("loginBtn").disabled = false;
       $("loginBtn").textContent = "دخول";
     });
   }
 
+  /* أول مرة: كود التفعيل + كلمة سر جديدة */
+  function showSetup() {
+    $("loginView").hidden = true;
+    $("setupView").hidden = false;
+  }
+
+  function doSetup() {
+    var code = ($("suCode").value || "").trim();
+    var p1 = ($("suPass").value || "");
+    var p2 = ($("suPass2").value || "");
+    if (p1.length < 8) { $("suErr").textContent = "كلمة السر ٨ حروف أو أرقام على الأقل."; return; }
+    if (p1 !== p2) { $("suErr").textContent = "الكلمتين مش زي بعض."; return; }
+    $("suBtn").disabled = true;
+    sb.rpc("owner_set_pass", { p_slug: CFG.slug, p_old: code, p_new: p1 }).then(function (res) {
+      if (res.error) throw res.error;
+      var d = res.data || {};
+      if (!d.ok) {
+        if (d.error === "short") { $("suErr").textContent = "كلمة السر ٨ حروف أو أرقام على الأقل."; return; }
+        if (d.error === "locked") { $("suErr").textContent = "مقفول مؤقتًا، جرّب بعد شوية."; return; }
+        $("suErr").textContent = "كود التفعيل غلط." +
+          (d.tries_left != null ? " فاضل " + d.tries_left + " محاولة." : "");
+        return;
+      }
+      $("suErr").textContent = "";
+      $("setupView").hidden = true;
+      $("loginView").hidden = false;
+      state.pass = p1;
+      return api("bootstrap").then(function (bd) {
+        state.data = bd;
+        try { sessionStorage.setItem(PASS_KEY, p1); } catch (e) {}
+        showApp();
+      });
+    }).catch(function () { $("suErr").textContent = "مش عارف أحفظ كلمة السر."; })
+      .then(function () { $("suBtn").disabled = false; });
+  }
+
   function logout(silent) {
-    try { localStorage.removeItem(PIN_KEY); } catch (e) {}
-    state.pin = null; state.data = null;
+    try { sessionStorage.removeItem(PASS_KEY); } catch (e) {}
+    state.pass = null; state.data = null;
     if (state.timer) { clearInterval(state.timer); state.timer = null; }
     $("appView").hidden = true;
     $("loginView").hidden = false;
+    $("setupView").hidden = true;
     $("logoutBtn").hidden = true;
     if (!silent) toast("خرجت");
   }
@@ -213,7 +264,7 @@
   }
 
   function refreshOrders() {
-    if (!state.pin || document.hidden) return;
+    if (!state.pass || document.hidden) return;
     api("orders").then(function (d) {
       var before = (state.data.orders || []).filter(function (o) { return o.status === "new"; }).length;
       state.data.orders = d.orders || [];
@@ -733,14 +784,14 @@
         ? api("item_save", { id: id, name: name, price: first, price2: second })
             .then(function () {
               return sb.rpc("prices_set", {
-                p_slug: CFG.slug, p_pin: state.pin, p_item_id: id, p_prices: rows
+                p_slug: CFG.slug, p_pass: state.pass, p_item_id: id, p_prices: rows
               }).then(function (res) {
                 if (res && res.error) return { data: { ok: true, partial: true } };
                 return res;
               });
             })
         : sb.rpc("item_add_full", {
-            p_slug: CFG.slug, p_pin: state.pin, p_category_id: catId, p_name: name, p_prices: rows
+            p_slug: CFG.slug, p_pass: state.pass, p_category_id: catId, p_name: name, p_prices: rows
           });
 
       save.then(function (res) {
@@ -767,7 +818,7 @@
           if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
           var b64 = dataUrl.split(",")[1];
           sb.rpc("photo_save", {
-            p_slug: CFG.slug, p_pin: state.pin, p_item_id: id, p_mime: "image/jpeg", p_data: b64
+            p_slug: CFG.slug, p_pass: state.pass, p_item_id: id, p_mime: "image/jpeg", p_data: b64
           }).then(function (res) {
             var d = (res && res.data) || {};
             if (!d.ok) throw new Error(d.error || "failed");
@@ -784,7 +835,7 @@
     var pdel = form.querySelector("#edPhotoDel");
     if (pdel) {
       pdel.addEventListener("click", function () {
-        sb.rpc("photo_del", { p_slug: CFG.slug, p_pin: state.pin, p_item_id: id }).then(function (res) {
+        sb.rpc("photo_del", { p_slug: CFG.slug, p_pass: state.pass, p_item_id: id }).then(function (res) {
           var d = (res && res.data) || {};
           if (!d.ok) throw new Error("failed");
           delete state.photos[String(id)];
@@ -818,10 +869,12 @@
       '</div>' +
 
       '<div class="panel" style="margin-top:14px">' +
-      '<h2>الرقم السري</h2>' +
-      '<p class="muted" style="margin-bottom:14px">غيّره لأي رقم من ٤ أرقام أو أكتر.</p>' +
-      '<label class="field"><span>الرقم السري الجديد</span><input id="stPin" type="password" inputmode="numeric" dir="ltr" /></label>' +
-      '<button class="btn btn--ghost btn--sm" id="stPinSave" type="button">تغيير الرقم السري</button>' +
+      '<h2>كلمة السر</h2>' +
+      '<p class="muted" style="margin-bottom:14px">٨ حروف أو أرقام على الأقل. بتتحفظ مشفّرة، ومحدش يقدر يشوفها.</p>' +
+      '<label class="field"><span>كلمة السر الحالية</span><input id="stPassOld" type="password" autocomplete="current-password" dir="ltr" /></label>' +
+      '<label class="field"><span>كلمة السر الجديدة</span><input id="stPassNew" type="password" autocomplete="new-password" dir="ltr" /></label>' +
+      '<label class="field"><span>تأكيد الجديدة</span><input id="stPassNew2" type="password" autocomplete="new-password" dir="ltr" /></label>' +
+      '<button class="btn btn--ghost btn--sm" id="stPassSave" type="button">تغيير كلمة السر</button>' +
       '</div>' +
 
       '<p class="hint">لينك المنيو: <span dir="ltr">' + esc(location.origin + location.pathname.replace("manager.html", "")) + '</span></p>';
@@ -842,22 +895,29 @@
       }).catch(function () { toast("مش عارف أحفظ"); });
     });
 
-    $("stPinSave").addEventListener("click", function () {
-      var pin = ($("stPin").value || "").trim();
-      if (pin.length < 4) { toast("٤ أرقام على الأقل"); return; }
-      api("pin_save", { pin: pin }).then(function () {
-        state.pin = pin;
-        try { localStorage.setItem(PIN_KEY, pin); } catch (e) {}
-        $("stPin").value = "";
-        toast("الرقم السري اتغيّر");
-      }).catch(function () { toast("مش عارف أغيّره"); });
+    $("stPassSave").addEventListener("click", function () {
+      var oldp = ($("stPassOld").value || "");
+      var p1 = ($("stPassNew").value || "");
+      var p2 = ($("stPassNew2").value || "");
+      if (p1.length < 8) { toast("٨ حروف أو أرقام على الأقل"); return; }
+      if (p1 !== p2) { toast("الكلمتين مش زي بعض"); return; }
+      sb.rpc("owner_set_pass", { p_slug: CFG.slug, p_old: oldp, p_new: p1 }).then(function (res) {
+        if (res.error) throw res.error;
+        var d = res.data || {};
+        if (!d.ok) throw new Error(d.error || "failed");
+        state.pass = p1;
+        try { sessionStorage.setItem(PASS_KEY, p1); } catch (e) {}
+        $("stPassOld").value = ""; $("stPassNew").value = ""; $("stPassNew2").value = "";
+        toast("كلمة السر اتغيرت");
+      }).catch(function () { toast("مش عارف أغيّرها"); });
     });
   }
 
   /* ---------- تشغيل ---------- */
   function boot() {
     $("loginBtn").addEventListener("click", login);
-    $("pinInput").addEventListener("keydown", function (e) { if (e.key === "Enter") login(); });
+    $("passInput").addEventListener("keydown", function (e) { if (e.key === "Enter") login(); });
+    $("suBtn").addEventListener("click", doSetup);
     $("logoutBtn").addEventListener("click", function () { logout(false); });
     $("tabs").addEventListener("click", function (e) {
       var b = e.target.closest("[data-tab]");
@@ -868,9 +928,9 @@
     });
 
     var saved = null;
-    try { saved = localStorage.getItem(PIN_KEY); } catch (e) {}
+    try { saved = sessionStorage.getItem(PASS_KEY); } catch (e) {}
     if (saved) {
-      state.pin = saved;
+      state.pass = saved;
       api("bootstrap").then(function (d) {
         state.data = d;
         showApp();

@@ -132,3 +132,14 @@ body.admin{padding-bottom:40px}
 .prow{display:flex;gap:8px;margin-bottom:6px}
 .prow__label{flex:1.2;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fffdf8;font:inherit;font-size:14px}
 .prow__price{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fffdf8;font:inherit;font-size:14px}
+
+/* أكتر من سعر للصنف في بحث الكاشير */
+.srow--multi{flex-wrap:wrap;align-items:flex-start}
+.srow__sizes{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 100%;margin-top:8px}
+.srow__size{
+  font-family:inherit;font-size:13px;font-weight:700;color:#3b2a1d;cursor:pointer;
+  background:linear-gradient(#fdf7ee,#efe1c9);border:1px solid #e2d0b2;border-radius:12px;
+  padding:8px 12px;box-shadow:0 2px 0 #d8c3a2,0 4px 8px rgba(90,60,30,.10);
+}
+.srow__size:active{transform:translateY(1px);box-shadow:0 1px 0 #d8c3a2}
+.titem__size{font-size:11px;color:#8a7561;font-weight:600}

@@ -98,6 +98,7 @@
     }
     renderTab();
     loadPhotos();
+    loadPrices();
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(refreshOrders, 15000);
   }
@@ -450,6 +451,31 @@
     });
   }
 
+  /* ---------- أسعار الأصناف (أكتر من سعر لكل صنف) ---------- */
+  function loadPrices(done) {
+    sb.rpc("item_prices_list", { p_slug: CFG.slug }).then(function (res) {
+      var d = (res && res.data) || {};
+      state.prices = (d && d.prices) || {};
+      if (done) done();
+    }).catch(function () { if (done) done(); });
+  }
+
+  function priceRowsFor(it) {
+    var rows = it && state.prices[String(it.id)];
+    if (rows && rows.length) return rows;
+    if (!it) return [{ label: "", price: "" }];
+    var out = [{ label: "", price: it.price }];
+    if (it.price2 != null) out.push({ label: "", price: it.price2 });
+    return out;
+  }
+
+  function priceRowHtml(row) {
+    return '<div class="prow">' +
+      '<input class="prow__label" type="text" placeholder="الاسم (صغير، كبير…)" value="' + esc(row.label || "") + '" />' +
+      '<input class="prow__price" type="number" inputmode="decimal" placeholder="السعر" value="' + (row.price == null ? "" : esc(row.price)) + '" />' +
+      '</div>';
+  }
+
   /* ---------- صور الأصناف ---------- */
   function loadPhotos(done) {
     sb.rpc("photos_list", { p_slug: CFG.slug }).then(function (res) {
@@ -511,7 +537,7 @@
           '<span class="mitem__name">' + esc(it.name) +
             (state.photos[String(it.id)] ? '<span class="mitem__cam" title="عندها صورة">📷</span>' : '') +
           '</span>' +
-          '<span class="mitem__price">' + money(it.price) + (it.price2 != null ? " / " + money(it.price2) : "") + '</span>' +
+          '<span class="mitem__price">' + priceRowsFor(it).map(function (r) { return money(r.price); }).join(" / ") + '</span>' +
           '<button class="iconbtn" data-edit="' + it.id + '" type="button" aria-label="تعديل">✎</button>' +
           '<button class="iconbtn ' + (it.hidden ? "" : "iconbtn--danger") + '" data-hide="' + it.id + '" type="button" aria-label="إظهار/إخفاء">' +
           (it.hidden ? "◌" : "✓") + '</button>' +
@@ -571,9 +597,9 @@
     return '<div class="editor" id="itemForm" data-cat="' + catId + '" data-id="' + (isNew ? "" : it.id) + '">' +
       '<div class="editor__title">' + (isNew ? "صنف جديد" : "تعديل الصنف") + '</div>' +
       '<label class="field"><span>الاسم</span><input id="edName" type="text" value="' + esc(it.name) + '" /></label>' +
-      '<div class="row2">' +
-      '<label class="field"><span>السعر</span><input id="edPrice" type="number" inputmode="decimal" value="' + esc(it.price) + '" /></label>' +
-      '<label class="field"><span>سعر تاني (اختياري)</span><input id="edPrice2" type="number" inputmode="decimal" value="' + (it.price2 == null ? "" : esc(it.price2)) + '" /></label>' +
+      '<div class="prices"><div class="prices__head"><span>الأسعار</span><span class="muted">٣ أسعار بالكتير</span></div>' +
+      '<div id="edPrices">' + priceRowsFor(it).map(priceRowHtml).join("") + '</div>' +
+      '<button class="btn btn--ghost btn--sm" id="edAddPrice" type="button" style="margin-top:6px">+ سعر كمان</button>' +
       '</div>' +
       '<div class="row2">' +
       '<button class="btn btn--dark btn--sm" id="edSave" type="button">حفظ</button>' +
@@ -609,22 +635,59 @@
       state.editor = null; renderMenuTab();
     });
 
+    var addPrice = form.querySelector("#edAddPrice");
+    if (addPrice) {
+      addPrice.addEventListener("click", function () {
+        var box = form.querySelector("#edPrices");
+        if (box.children.length >= 3) { toast("٣ أسعار بالكتير"); return; }
+        var div = document.createElement("div");
+        div.innerHTML = priceRowHtml({ label: "", price: "" });
+        box.appendChild(div.firstChild);
+      });
+    }
+
     form.querySelector("#edSave").addEventListener("click", function () {
       var name = (form.querySelector("#edName").value || "").trim();
-      var price = (form.querySelector("#edPrice").value || "").trim();
-      var price2 = (form.querySelector("#edPrice2").value || "").trim();
       if (!name) { toast("اكتب اسم الصنف"); return; }
-      if (price === "" || isNaN(Number(price))) { toast("اكتب سعر صح"); return; }
 
-      var payload = { name: name, price: Number(price), price2: price2 === "" ? "" : Number(price2) };
-      var call = id
-        ? api("item_save", Object.assign({ id: id }, payload))
-        : api("item_add", Object.assign({ category_id: catId }, payload));
+      var rows = [];
+      var bad = false;
+      Array.prototype.forEach.call(form.querySelectorAll("#edPrices .prow"), function (r) {
+        var lb = (r.querySelector(".prow__label").value || "").trim();
+        var pr = (r.querySelector(".prow__price").value || "").trim();
+        if (pr === "") return;
+        if (isNaN(Number(pr))) { bad = true; return; }
+        rows.push({ label: lb, price: Number(pr) });
+      });
+      if (bad) { toast("في سعر مش رقم"); return; }
+      if (!rows.length) { toast("اكتب سعر واحد على الأقل"); return; }
+      if (rows.length > 3) { toast("٣ أسعار بالكتير"); return; }
 
-      call.then(function () {
+      var first = rows[0].price;
+      var second = rows[1] ? rows[1].price : "";
+
+      var save = id
+        ? api("item_save", { id: id, name: name, price: first, price2: second })
+            .then(function () {
+              return sb.rpc("prices_set", {
+                p_slug: CFG.slug, p_pin: state.pin, p_item_id: id, p_prices: rows
+              }).then(function (res) {
+                if (res && res.error) return { data: { ok: true, partial: true } };
+                return res;
+              });
+            })
+        : sb.rpc("item_add_full", {
+            p_slug: CFG.slug, p_pin: state.pin, p_category_id: catId, p_name: name, p_prices: rows
+          });
+
+      save.then(function (res) {
+        var d = (res && res.data) || {};
+        if (d && d.ok === false) throw new Error(d.error || "failed");
         return api("bootstrap");
       }).then(function (d) {
         state.data = d;
+        return new Promise(function (r) { loadPrices(r); });
+      }).then(function () {
         state.editor = null;
         renderMenuTab();
         toast(id ? "اتحفظ" : "الصنف اتضاف للمنيو");

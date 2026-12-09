@@ -96,6 +96,14 @@
     });
   }
 
+  function labelFor(item, price) {
+    var ps = (item && item.prices) || [];
+    for (var li = 0; li < ps.length; li++) {
+      if (Number(ps[li].price) === Number(price) && ps[li].label) return ps[li].label;
+    }
+    return "";
+  }
+
   function control(key, item, price, label) {
     if (label === undefined || label === null) {
       var ps = (item && item.prices) || [];
@@ -255,7 +263,7 @@
     var line = state.cart[key];
     if (!line) {
       if (delta <= 0) return;
-      state.cart[key] = { id: Number(item.id), name: item.name, price: Number(price), qty: 1 };
+      state.cart[key] = { id: Number(item.id), name: item.name, price: Number(price), qty: 1, label: labelFor(item, price) };
     } else {
       line.qty += delta;
       if (line.qty <= 0) delete state.cart[key];
@@ -297,7 +305,7 @@
     var html = '<h2 id="sheetTitle">طلبك</h2><p class="sub">راجع الأصناف والكميات قبل ما تكمّل.</p>';
     lines.forEach(function (l, i) {
       html += '<div class="line">' +
-        '<div class="line__name">' + esc(l.name) + '<small>' + money(l.price) + " " + CUR + ' × ' + l.qty + '</small></div>' +
+        '<div class="line__name">' + esc(l.name) + (l.label ? ' <span style="font-size:12px;color:#8a7561">' + esc(l.label) + '</span>' : '') + '<small>' + money(l.price) + " " + CUR + ' × ' + l.qty + '</small></div>' +
         '<div class="qty"><button type="button" data-plus="' + i + '">+</button><span>' + l.qty +
         '</span><button type="button" data-minus="' + i + '">−</button></div>' +
         '<div class="line__sum">' + money(l.price * l.qty) + ' ' + CUR + '</div>' +
@@ -379,7 +387,7 @@
     btn.disabled = true;
     btn.textContent = "بيتبعت…";
 
-    var items = cartLines().map(function (l) { return { id: l.id, qty: l.qty }; });
+    var items = cartLines().map(function (l) { return { id: l.id, qty: l.qty, price: l.price, label: l.label || null }; });
 
     sb.rpc("place_order", {
       p_slug: CFG.slug,

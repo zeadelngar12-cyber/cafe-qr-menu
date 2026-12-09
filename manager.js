@@ -441,6 +441,8 @@
             ? api("tab_item_qty", { id: same.id, qty: Math.min(99, Number(same.qty) + 1) })
             : api("tab_add", { tab_id: tabId, item_id: r.item.id, qty: 1 });
         }).then(function () {
+          /* بعد ما نضيف: نقفل نتايج البحث ونفضّي الخانة، جاهز لبحث جديد */
+          state.tabQuery = "";
           state.refocusSearch = true;
           reloadTabs(function () { toast("اتضاف: " + r.item.name); });
         }).catch(function () { toast("مش عارف أضيف"); });

@@ -9,6 +9,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var CUR = CFG.currency || "ج";
   var CART_KEY = "cart_" + CFG.slug;
+  var ORDER_KEY = "order_" + CFG.slug;
+  var ASK_KEY = "notif_asked_" + CFG.slug;
 
   var state = {
     categories: [],
@@ -651,7 +653,12 @@
       state.cart = {};
       saveCart();
       syncControls();
+      if (d.id) {
+        saveOrderRef(d.id);
+        startTracking(d.id);
+      }
       renderDone(d, name, table, addr, note, phone);
+      askNotify();
     }).catch(function (e) {
       btn.disabled = false;
       btn.textContent = "إرسال الطلب · " + money(cartTotal()) + " " + CUR;
@@ -668,6 +675,124 @@
       err.textContent = "مش عارفين نرسل الطلب دلوقتي. جرّب تاني أو نادِ الويتر.";
       console.error(e);
     });
+  }
+
+  /* ---------- متابعة الطلب: لما يبقى جاهز نبلّغ العميل ---------- */
+  var track = { id: null, timer: null, ready: false, ctx: null, wired: false };
+
+  function saveOrderRef(id) {
+    try { localStorage.setItem(ORDER_KEY, JSON.stringify({ id: id, at: Date.now() })); } catch (e) {}
+  }
+  function loadOrderRef() {
+    try {
+      var raw = localStorage.getItem(ORDER_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.id) return null;
+      if (Date.now() - (o.at || 0) > 6 * 3600 * 1000) { localStorage.removeItem(ORDER_KEY); return null; }
+      return o;
+    } catch (e) { return null; }
+  }
+  function clearOrderRef() { try { localStorage.removeItem(ORDER_KEY); } catch (e) {} }
+
+  /* نغمة قصيرة لما الطلب يبقى جاهز */
+  function readyBeep() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!track.ctx) track.ctx = new AC();
+      var ctx = track.ctx;
+      if (ctx.state === "suspended") ctx.resume();
+      var t0 = ctx.currentTime;
+      [0, 0.2].forEach(function (off, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = i ? 1046 : 784;
+        g.gain.setValueAtTime(0.0001, t0 + off);
+        g.gain.exponentialRampToValueAtTime(0.32, t0 + off + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.17);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t0 + off); o.stop(t0 + off + 0.19);
+      });
+    } catch (e) {}
+  }
+
+  function showReadyBanner(sub) {
+    var b = $("readyBar");
+    if (!b) return;
+    var sb2 = $("readyBarSub");
+    if (sb2) sb2.textContent = sub || "تعالى استلمه من الكاشير";
+    b.hidden = false;
+    readyBeep();
+    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
+    try {
+      if (window.Notification && Notification.permission === "granted") {
+        new Notification("طلبك جاهز ☕", { body: "تعالى استلمه من الكاشير", tag: "order-ready" });
+      }
+    } catch (e) {}
+  }
+
+  /* بنسأل إذن الإشعارات بسؤال في الصفحة نفسها، مش نافذة المتصفح على طول */
+  function askNotify() {
+    var box = $("notifAsk");
+    if (!box) return;
+    if (!window.Notification || !Notification.requestPermission) return;
+    if (Notification.permission !== "default") return;
+    try { if (localStorage.getItem(ASK_KEY) === "1") return; } catch (e) {}
+    box.hidden = false;
+    var done = function () {
+      box.hidden = true;
+      try { localStorage.setItem(ASK_KEY, "1"); } catch (e) {}
+    };
+    $("notifYes").onclick = function () {
+      done();
+      try {
+        var pr = Notification.requestPermission();
+        if (pr && pr.then) pr.then(function (r) { if (r === "granted") toast("تمام، هنبلّغك أول ما يجهز"); });
+        else if (Notification.permission === "granted") toast("تمام، هنبلّغك أول ما يجهز");
+      } catch (e) {}
+    };
+    $("notifNo").onclick = function () { done(); toast("ماشي، هنعرضلك تنبيه على الصفحة بس"); };
+  }
+
+  function checkOrder() {
+    if (!track.id || track.ready) return;
+    sb.rpc("order_check", { p_slug: CFG.slug, p_id: track.id }).then(function (res) {
+      var d = (res && res.data) || {};
+      if (!d.ok) { if (d.error === "not_found") stopTracking(true); return; }
+      if (d.status === "ready") {
+        track.ready = true;
+        showReadyBanner("تعالى استلمه من الكاشير");
+        stopTracking(false);
+      } else if (d.status === "done") {
+        stopTracking(true);
+      }
+    }).catch(function () {});
+  }
+
+  function startTracking(id) {
+    if (!id) return;
+    stopTracking(false);
+    track.id = id;
+    track.ready = false;
+    if (track.timer) clearInterval(track.timer);
+    track.timer = setInterval(checkOrder, 10000);
+    setTimeout(checkOrder, 4000);
+  }
+
+  function stopTracking(clear) {
+    if (track.timer) clearInterval(track.timer);
+    track.timer = null;
+    if (clear) { track.id = null; clearOrderRef(); }
+  }
+
+  function wireReadyBar() {
+    if (track.wired) return;
+    track.wired = true;
+    var x = $("readyBarClose");
+    if (x) x.addEventListener("click", function () { $("readyBar").hidden = true; });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) checkOrder(); });
+    window.addEventListener("focus", checkOrder);
   }
 
   function renderDone(order, name, table, addr, note, phone) {
@@ -894,6 +1019,9 @@
     if (CFG.brand && CFG.brand.mark) $("brandMark").textContent = CFG.brand.mark;
 
     lbWire();
+    wireReadyBar();
+    var ref = loadOrderRef();
+    if (ref) startTracking(ref.id);
 
     $("openCart").addEventListener("click", renderCart);
     $("sheetwrap").addEventListener("click", function (e) {

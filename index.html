@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=13" />
+<link rel="stylesheet" href="style.css?v=14" />
 <link rel="stylesheet" href="gallery.css?v=1" />
 </head>
 <body>
@@ -74,10 +74,27 @@
   <p class="lb__caption" id="lbCaption"></p>
 </div>
 
+<div class="readybar" id="readyBar" role="alert" aria-live="assertive" hidden>
+  <span class="readybar__ico" aria-hidden="true">🔔</span>
+  <div class="readybar__txt"><b>طلبك جاهز</b><span id="readyBarSub">تعالى استلمه من الكاشير</span></div>
+  <button class="readybar__x" id="readyBarClose" type="button" aria-label="إغلاق">✕</button>
+</div>
+
+<div class="notifask" id="notifAsk" role="dialog" aria-live="polite" hidden>
+  <div class="notifask__box">
+    <b>نبلّغك لما طلبك يبقى جاهز؟</b>
+    <p>هنبعتلك إشعار على الجهاز ده أول ما يجهز، حتى لو الصفحة في الخلفية.</p>
+    <div class="row2">
+      <button class="btn btn--dark btn--sm" id="notifYes" type="button">تمام، بلّغني</button>
+      <button class="btn btn--ghost btn--sm" id="notifNo" type="button">لا شكراً</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

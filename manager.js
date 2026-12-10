@@ -13,7 +13,7 @@
   var SEEN_KEY = "seen_" + CFG.slug;
 
   var state = {
-    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [], pendingPhoto: null,
+    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [], pendingPhoto: null, delView: false,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
     calc: { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false },
@@ -556,8 +556,7 @@
       '<div class="seg" id="orderFilter" style="margin-bottom:14px">' +
       '<button type="button" data-only="0" class="' + (!state.onlyNew ? "is-on" : "") + '">كل الطلبات</button>' +
       '<button type="button" data-only="1" class="' + (state.onlyNew ? "is-on" : "") + '">الجديد بس</button>' +
-      '</div>' +
-      '<button class="deljump" id="delJump" type="button">🗑 المحذوفة <b>' + ((state.data.deleted || []).length) + '</b></button>';
+      '</div>';
 
     if (state.onlyNew) orders = orders.filter(function (o) { return o.status === "new"; });
 
@@ -566,21 +565,8 @@
 
     box.innerHTML = head +
       groupHtml("بره المكان", outside, "out") +
-      groupHtml("جوه المكان", inside, "in") +
-      deletedHtml();
+      groupHtml("جوه المكان", inside, "in");
 
-    var jump = box.querySelector("#delJump");
-    if (jump) {
-      jump.addEventListener("click", function () {
-        var sec = $("deletedSection");
-        if (!sec) return;
-        try { sec.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {}
-        sec.classList.remove("is-flash");
-        void sec.offsetWidth;
-        sec.classList.add("is-flash");
-        setTimeout(function () { sec.classList.remove("is-flash"); }, 2000);
-      });
-    }
     box.querySelectorAll("#orderFilter button").forEach(function (b) {
       b.addEventListener("click", function () {
         state.onlyNew = b.dataset.only === "1";
@@ -590,21 +576,56 @@
     bindOrderButtons(box);
   }
 
-  function deletedHtml() {
-    var list = (state.data.deleted || []).slice().sort(function (a, b) {
+  function deletedList() {
+    return (state.data.deleted || []).slice().sort(function (a, b) {
       return (Date.parse(b.deleted_at) || 0) - (Date.parse(a.deleted_at) || 0);
     });
-    var h = '<div class="grouphead grouphead--del" id="deletedSection">' +
-      '<h2><span class="delico" aria-hidden="true">🗑</span> المحذوفة</h2>' +
-      '<span class="pill pill--del">' + list.length + '</span><div class="line"></div></div>';
+  }
+
+  function deletedPageHtml() {
+    var list = deletedList();
+    var h = '<div class="delpage">' +
+      '<div class="delpage__head">' +
+        '<button class="iconbtn delpage__back" id="delBack" type="button" aria-label="رجوع">›</button>' +
+        '<h2><span aria-hidden="true">🗑</span> الحسابات المحذوفة</h2>' +
+        '<span class="pill pill--del">' + list.length + '</span>' +
+      '</div>';
     if (!list.length) {
       return h + '<div class="delempty">' +
         '<span class="delempty__ico" aria-hidden="true">🗑</span>' +
-        '<b>مفيش طلبات محذوفة دلوقتي</b>' +
-        '<span>أي طلب تحذفه من فوق هييجي هنا، وتقدر ترجّعه بزرار «رجّعه».</span>' +
-        '</div>';
+        '<b>مفيش حسابات محذوفة دلوقتي</b>' +
+        '<span>أي حساب (طلب) تحذفه من تاب الطلبات هييجي هنا، وتقدر ترجّعه بزرار «رجّعه».</span>' +
+        '</div></div>';
     }
-    return h + list.map(function (o) { return delCardHtml(o); }).join("");
+    return h + list.map(function (o) { return delCardHtml(o); }).join("") + '</div>';
+  }
+
+  function bindDeletedActions(box) {
+    var back = box.querySelector("#delBack");
+    if (back) back.addEventListener("click", function () {
+      state.delView = false;
+      renderTabs();
+    });
+    box.querySelectorAll("[data-restore]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.dataset.restore;
+        b.disabled = true;
+        sb.rpc("manager_trash", { p_slug: CFG.slug, p_pass: state.pass, p_id: id, p_restore: true }).then(function (res) {
+          var d = (res && res.data) || {};
+          if (!d.ok) throw new Error(d.error || "failed");
+          var backItem = null;
+          state.data.deleted = (state.data.deleted || []).filter(function (o) {
+            if (o.id === id) { backItem = o; return false; }
+            return true;
+          });
+          if (backItem) {
+            delete backItem.deleted_at;
+            state.data.orders = [backItem].concat(state.data.orders || []);
+          }
+          renderTabs(); refreshAlert(); toast("رجع للطلبات");
+        }).catch(function () { b.disabled = false; toast("مش عارف أرجّعه"); });
+      });
+    });
   }
 
   function delCardHtml(o) {
@@ -758,6 +779,11 @@
   function renderTabs() {
     var box = $("tab-tabs");
     if (state.openTabId) return renderTabDetail(box);
+    if (state.delView) {
+      box.innerHTML = deletedPageHtml();
+      bindDeletedActions(box);
+      return;
+    }
 
     var tabs = state.data.tabs || [];
     var html = '<div class="grouphead"><h2>الحسابات المفتوحة</h2><span class="pill">' + tabs.length + '</span><div class="line"></div></div>' +
@@ -789,7 +815,29 @@
       }).join("");
     }
 
+    var delN = deletedList().length;
+    html += '<article class="ocard ocard--trash" id="delEntry" role="button" tabindex="0" aria-label="الحسابات المحذوفة">' +
+      '<div class="trashrow">' +
+        '<span class="trashico" aria-hidden="true">🗑</span>' +
+        '<span class="trashname">الحسابات المحذوفة' +
+          '<small>' + (delN ? delN + ' حساب محذوف' : 'مفيش حسابات محذوفة') + '</small>' +
+        '</span>' +
+        '<span class="trashcount">' + delN + '</span>' +
+        '<span class="trashtar" aria-hidden="true">‹</span>' +
+      '</div></article>';
+
     box.innerHTML = html;
+
+    var entry = $("delEntry");
+    if (entry) {
+      entry.addEventListener("click", function () {
+        state.delView = true;
+        renderTabs();
+      });
+      entry.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); state.delView = true; renderTabs(); }
+      });
+    }
 
     $("newTabBtn").addEventListener("click", function () {
       state.newTabOpen = true; renderTabs();

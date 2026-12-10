@@ -201,6 +201,54 @@
     return el;
   }
 
+  function priceList(it) {
+    var ps = (it.prices && it.prices.length)
+      ? it.prices
+      : [{ label: null, price: it.price }].concat(it.price2 != null ? [{ label: null, price: it.price2 }] : []);
+    return ps.filter(function (p) { return p.price != null && p.price !== ""; });
+  }
+
+  /* ورقة تفاصيل الصنف: الصورة + الأسعار بالمقاسات */
+  function openItem(it) {
+    state.controls = {};
+    var key = String(it.id);
+    var src = photoCache[key] || "";
+    var html = '<div class="pd">' +
+      '<img class="pd__img' + (src ? "" : " is-loading") + '" id="pdImg" alt=""' + (src ? ' src="' + src + '"' : "") + '>' +
+      '<h2 class="pd__name" id="sheetTitle">' + esc(it.name) + '</h2>' +
+      '<div class="pd__prices" id="pdPrices"></div>' +
+      '<button class="btn btn--ghost btn--sm pd__close" id="pdClose" type="button">رجوع للمنيو</button>' +
+      '</div>';
+    openSheet(html);
+
+    var box = $("pdPrices");
+    priceList(it).forEach(function (p) {
+      box.appendChild(control(it.id + ":" + p.price, it, Number(p.price), p.label));
+    });
+    $("pdClose").addEventListener("click", closeSheet);
+    loadSheetPhoto(it.id, $("pdImg"));
+  }
+
+  function loadSheetPhoto(id, img) {
+    var key = String(id);
+    if (!img) return;
+    if (photoCache[key]) {
+      img.src = photoCache[key];
+      img.classList.remove("is-loading");
+      return;
+    }
+    sb.rpc("item_photo", { p_slug: CFG.slug, p_item_id: Number(id) }).then(function (res) {
+      var d = (res && res.data) || {};
+      if (!d || !d.ok || !d.data) throw new Error("none");
+      var url = "data:" + (d.mime || "image/jpeg") + ";base64," + d.data;
+      photoCache[key] = url;
+      img.src = url;
+      img.classList.remove("is-loading");
+    }).catch(function () {
+      if (img.parentNode) img.parentNode.removeChild(img);
+    });
+  }
+
   function renderMenu() {
     var wrap = $("menu");
     wrap.innerHTML = "";
@@ -230,23 +278,24 @@
       var row = document.createElement("div");
       row.className = "item";
       row.dataset.id = it.id;
+      row.setAttribute("role", "button");
+      row.setAttribute("tabindex", "0");
 
       var nm = document.createElement("div");
       nm.className = "item__name";
       nm.textContent = it.name;
       row.appendChild(nm);
 
-      var prices = document.createElement("div");
-      prices.className = "item__prices";
-      var plist = (it.prices && it.prices.length)
-        ? it.prices
-        : [{ label: null, price: it.price }].concat(it.price2 != null ? [{ label: null, price: it.price2 }] : []);
-      plist.forEach(function (p) {
-        if (p.price == null || p.price === "") return;
-        var k = it.id + ":" + p.price;
-        prices.appendChild(control(k, it, Number(p.price), p.label));
+      var go = document.createElement("span");
+      go.className = "item__go";
+      go.setAttribute("aria-hidden", "true");
+      go.textContent = "‹";
+      row.appendChild(go);
+
+      row.addEventListener("click", function () { openItem(it); });
+      row.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openItem(it); }
       });
-      row.appendChild(prices);
       list.appendChild(row);
     });
 
@@ -541,12 +590,6 @@
     if (wrap && banner && !wrap.hidden && banner.getAttribute("src")) {
       out.push({ src: banner.src, caption: "صورة المنيو" });
     }
-    Array.prototype.forEach.call(document.querySelectorAll(".item__photo"), function (img) {
-      if (!img.getAttribute("src")) return;
-      var row = img.closest ? img.closest(".item") : null;
-      var name = row ? row.querySelector(".item__name") : null;
-      out.push({ src: img.src, caption: name ? name.textContent : "" });
-    });
     return out;
   }
 
@@ -708,7 +751,7 @@
       if (lb.open) return;
       var t = ev.target;
       if (!t || t.nodeType !== 1) return;
-      var isPhoto = t.id === "bannerImg" || (t.classList && t.classList.contains("item__photo"));
+      var isPhoto = t.id === "bannerImg";
       if (!isPhoto || !t.getAttribute("src")) return;
       ev.preventDefault();
       lbOpen(t);

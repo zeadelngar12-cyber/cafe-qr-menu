@@ -929,7 +929,7 @@
         : '<p class="hint">لسه مفيش أصناف. دوّر فوق وضيف اللي الطلبوه.</p>') +
 
       '<div class="totalrow" style="margin-top:14px"><span>إجمالي الحساب</span><b>' + money(total) + " " + CUR + '</b></div>' +
-      '<button class="btn btn--dark btn--sm" id="closeTab" type="button" style="margin-top:10px">إقفال الحساب</button>';
+      '<button class="btn btn--dark btn--sm" id="closeTab" type="button" style="margin-top:10px">حذف الحساب</button>';
 
     box.innerHTML = html;
 
@@ -970,11 +970,11 @@
     });
 
     $("closeTab").addEventListener("click", function () {
-      if (!confirm("تقفل الحساب «" + t.label + "»؟ الإجمالي " + money(total) + " " + CUR)) return;
+      if (!confirm("تحذف الحساب «" + t.label + "»؟ الإجمالي " + money(total) + " " + CUR)) return;
       api("tab_close", { tab_id: t.id }).then(function () {
         state.openTabId = null; state.tabQuery = "";
-        reloadTabs(function () { toast("الحساب اتقفل"); });
-      }).catch(function () { toast("مش عارف أقفله"); });
+        reloadTabs(function () { toast("الحساب اتحذف"); });
+      }).catch(function () { toast("مش عارف أحذفه"); });
     });
   }
 

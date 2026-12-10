@@ -494,7 +494,8 @@
     var line = state.cart[key];
     if (!line) {
       if (delta <= 0) return;
-      state.cart[key] = { id: Number(item.id), name: item.name, price: Number(price), qty: 1, label: labelFor(item, price) };
+      var q0 = Math.max(1, Math.min(99, Math.round(Number(delta) || 1)));
+      state.cart[key] = { id: Number(item.id), name: item.name, price: Number(price), qty: q0, label: labelFor(item, price) };
     } else {
       line.qty += delta;
       if (line.qty <= 0) delete state.cart[key];

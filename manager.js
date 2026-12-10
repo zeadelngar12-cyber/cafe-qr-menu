@@ -1,7 +1,7 @@
 /* ============================================================
    لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
-window.MANAGER_JS_V = "29";
+window.MANAGER_JS_V = "30";
 (function () {
   "use strict";
 
@@ -14,7 +14,7 @@ window.MANAGER_JS_V = "29";
   var SEEN_KEY = "seen_" + CFG.slug;
 
   var state = {
-    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [], pendingPhoto: null, delView: false,
+    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [], deletedTabs: [], pendingPhoto: null, delView: false,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
     calc: { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false },
@@ -410,6 +410,7 @@ window.MANAGER_JS_V = "29";
       try { sessionStorage.setItem(PASS_KEY, pass); } catch (e) {}
       $("loginErr").textContent = "";
       showApp();
+      loadDeletedTabs();
     }).catch(function (e) {
       var d = (e && e.data) || {};
       state.pass = null;
@@ -582,27 +583,46 @@ window.MANAGER_JS_V = "29";
   }
 
   function deletedList() {
-    return (state.data.deleted || []).slice().sort(function (a, b) {
+    return (state.data && state.data.deleted ? state.data.deleted : []).slice().sort(function (a, b) {
       return (Date.parse(b.deleted_at) || 0) - (Date.parse(a.deleted_at) || 0);
     });
   }
 
+  function deletedAccounts() {
+    return (state.deletedTabs || []).slice().sort(function (a, b) {
+      return (Date.parse(b.closed_at) || 0) - (Date.parse(a.closed_at) || 0);
+    });
+  }
+
+  /* الطلبات المحذوفة والحسابات المحذوفة في ليستة واحدة، الأحدث فوق */
+  function deletedAll() {
+    var out = [];
+    deletedList().forEach(function (o) { out.push({ kind: "order", at: o.deleted_at, o: o }); });
+    deletedAccounts().forEach(function (t) { out.push({ kind: "tab", at: t.closed_at, t: t }); });
+    out.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
+    return out;
+  }
+
+  function deletedCount() { return deletedList().length + deletedAccounts().length; }
+
   function deletedPageHtml() {
-    var list = deletedList();
+    var all = deletedAll();
     var h = '<div class="delpage">' +
       '<div class="delpage__head">' +
         '<button class="iconbtn delpage__back" id="delBack" type="button" aria-label="رجوع">›</button>' +
         '<h2><span aria-hidden="true">🗑</span> الحسابات المحذوفة</h2>' +
-        '<span class="pill pill--del">' + list.length + '</span>' +
+        '<span class="pill pill--del">' + all.length + '</span>' +
       '</div>';
-    if (!list.length) {
+    if (!all.length) {
       return h + '<div class="delempty">' +
         '<span class="delempty__ico" aria-hidden="true">🗑</span>' +
-        '<b>مفيش حسابات محذوفة دلوقتي</b>' +
-        '<span>أي حساب (طلب) تحذفه من تاب الطلبات هييجي هنا، وتقدر ترجّعه بزرار «رجّعه».</span>' +
+        '<b>مفيش حاجة محذوفة دلوقتي</b>' +
+        '<span>أي حساب أو طلب تحذفه هييجي هنا، وتقدر ترجّعه بزرار «رجّعه».</span>' +
         '</div></div>';
     }
-    return h + list.map(function (o) { return delCardHtml(o); }).join("") + '</div>';
+    return h + all.map(function (x) {
+      return x.kind === "tab" ? tabDelCardHtml(x.t) : delCardHtml(x.o);
+    }).join("") + '</div>';
   }
 
   function bindDeletedActions(box) {
@@ -631,6 +651,37 @@ window.MANAGER_JS_V = "29";
         }).catch(function () { b.disabled = false; toast("مش عارف أرجّعه"); });
       });
     });
+    box.querySelectorAll("[data-restore-tab]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.dataset.restoreTab;
+        b.disabled = true;
+        sb.rpc("tab_restore", { p_slug: CFG.slug, p_pass: state.pass, p_id: id }).then(function (res) {
+          var d = (res && res.data) || {};
+          if (!d.ok) throw new Error(d.error || "failed");
+          state.deletedTabs = (state.deletedTabs || []).filter(function (t) { return String(t.id) !== String(id); });
+          reloadTabs(function () { toast("الحساب رجع للحسابات المفتوحة"); });
+          renderTabs();
+        }).catch(function () { b.disabled = false; toast("مش عارف أرجّعه"); });
+      });
+    });
+  }
+
+  function tabDelCardHtml(t) {
+    var items = (t.items || []).map(function (it) {
+      return '<div class="ocard__item"><span>' + esc(it.name) + ' × ' + it.qty + '</span><b>' + money(it.price * it.qty) + " " + CUR + '</b></div>';
+    }).join("");
+    return '<article class="ocard ocard--del" data-deltabid="' + esc(t.id) + '">' +
+      '<div class="ocard__top">' +
+      '<span class="badge badge--in">حساب محذوف</span>' +
+      '<span class="ocard__name">' + esc(t.label) + '</span>' +
+      '<span class="ocard__time">' + timeLabel(t.created_at) + '</span>' +
+      '</div>' +
+      ((t.items || []).length ? '<div class="ocard__items">' + items + '</div>' : '<div class="ocard__where">مفيش أصناف في الحساب</div>') +
+      '<div class="ocard__meta">اتحذف: ' + stampLabel(t.closed_at) + '</div>' +
+      '<div class="ocard__foot">' +
+      '<span class="ocard__total">' + money(t.total) + " " + CUR + '</span>' +
+      '<button class="btn btn--ghost btn--sm" data-restore-tab="' + esc(t.id) + '" type="button" style="width:auto;padding:9px 16px">رجّعه</button>' +
+      '</div></article>';
   }
 
   function delCardHtml(o) {
@@ -644,7 +695,7 @@ window.MANAGER_JS_V = "29";
     return '<article class="ocard ocard--del" data-delid="' + esc(o.id) + '">' +
       '<div class="ocard__top">' +
       '<span class="badge badge--' + kind + '">' + (kind === "in" ? "جوه" : "بره") + '</span>' +
-      '<span class="badge badge--trash">محذوف</span>' +
+      '<span class="badge badge--trash">طلب محذوف</span>' +
       '<span class="ocard__name">' + esc(o.customer_name) + '</span>' +
       '<span class="ocard__time">' + stampLabel(o.created_at) + '</span>' +
       '</div>' +
@@ -781,6 +832,17 @@ window.MANAGER_JS_V = "29";
     }).catch(function () { toast("مش عارف أحمّل الحسابات"); });
   }
 
+  function loadDeletedTabs(done) {
+    if (!state.pass) { if (done) done(); return; }
+    sb.rpc("manager_tabs_trash", { p_slug: CFG.slug, p_pass: state.pass }).then(function (res) {
+      var d = (res && res.data) || {};
+      state.deletedTabs = d.ok ? (d.tabs || []) : [];
+    }).catch(function () { state.deletedTabs = []; }).then(function () {
+      if (done) done();
+      renderTabs();
+    });
+  }
+
   function renderTabs() {
     var box = $("tab-tabs");
     if (state.openTabId) return renderTabDetail(box);
@@ -820,7 +882,7 @@ window.MANAGER_JS_V = "29";
       }).join("");
     }
 
-    var delN = deletedList().length;
+    var delN = deletedCount();
     html += '<article class="ocard ocard--trash" id="delEntry" role="button" tabindex="0" aria-label="الحسابات المحذوفة">' +
       '<div class="trashrow">' +
         '<span class="trashico" aria-hidden="true">🗑</span>' +
@@ -974,7 +1036,7 @@ window.MANAGER_JS_V = "29";
       if (!confirm("تحذف الحساب «" + t.label + "»؟ الإجمالي " + money(total) + " " + CUR)) return;
       api("tab_close", { tab_id: t.id }).then(function () {
         state.openTabId = null; state.tabQuery = "";
-        reloadTabs(function () { toast("الحساب اتحذف"); });
+        loadDeletedTabs(function () { toast("الحساب اتحذف — تقدر ترجّعه من الحسابات المحذوفة"); });
       }).catch(function () { toast("مش عارف أحذفه"); });
     });
   }
@@ -2205,6 +2267,7 @@ window.MANAGER_JS_V = "29";
       api("bootstrap").then(function (d) {
         setData(d);
         showApp();
+        loadDeletedTabs();
       }).catch(function () { logout(true); });
     }
   }

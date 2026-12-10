@@ -556,7 +556,8 @@
       '<div class="seg" id="orderFilter" style="margin-bottom:14px">' +
       '<button type="button" data-only="0" class="' + (!state.onlyNew ? "is-on" : "") + '">كل الطلبات</button>' +
       '<button type="button" data-only="1" class="' + (state.onlyNew ? "is-on" : "") + '">الجديد بس</button>' +
-      '</div>';
+      '</div>' +
+      '<button class="deljump" id="delJump" type="button">🗑 المحذوفة <b>' + ((state.data.deleted || []).length) + '</b></button>';
 
     if (state.onlyNew) orders = orders.filter(function (o) { return o.status === "new"; });
 
@@ -568,6 +569,18 @@
       groupHtml("جوه المكان", inside, "in") +
       deletedHtml();
 
+    var jump = box.querySelector("#delJump");
+    if (jump) {
+      jump.addEventListener("click", function () {
+        var sec = $("deletedSection");
+        if (!sec) return;
+        try { sec.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {}
+        sec.classList.remove("is-flash");
+        void sec.offsetWidth;
+        sec.classList.add("is-flash");
+        setTimeout(function () { sec.classList.remove("is-flash"); }, 2000);
+      });
+    }
     box.querySelectorAll("#orderFilter button").forEach(function (b) {
       b.addEventListener("click", function () {
         state.onlyNew = b.dataset.only === "1";
@@ -581,8 +594,16 @@
     var list = (state.data.deleted || []).slice().sort(function (a, b) {
       return (Date.parse(b.deleted_at) || 0) - (Date.parse(a.deleted_at) || 0);
     });
-    var h = '<div class="grouphead grouphead--del"><h2>المحذوفة</h2><span class="pill pill--del">' + list.length + '</span><div class="line"></div></div>';
-    if (!list.length) return h + '<p class="hint">مفيش طلبات محذوفة. أي طلب تحذفه هييجي هنا وتقدر ترجّعه.</p>';
+    var h = '<div class="grouphead grouphead--del" id="deletedSection">' +
+      '<h2><span class="delico" aria-hidden="true">🗑</span> المحذوفة</h2>' +
+      '<span class="pill pill--del">' + list.length + '</span><div class="line"></div></div>';
+    if (!list.length) {
+      return h + '<div class="delempty">' +
+        '<span class="delempty__ico" aria-hidden="true">🗑</span>' +
+        '<b>مفيش طلبات محذوفة دلوقتي</b>' +
+        '<span>أي طلب تحذفه من فوق هييجي هنا، وتقدر ترجّعه بزرار «رجّعه».</span>' +
+        '</div>';
+    }
     return h + list.map(function (o) { return delCardHtml(o); }).join("");
   }
 

@@ -429,3 +429,21 @@ body.has-alert{padding-bottom:104px}
   background:#fffdf8;font:inherit;font-size:14px;
 }
 .photoedit__url .btn{width:auto;flex:none;white-space:nowrap}
+
+/* خانة المحذوفة: زرار سريع + شكل واضح */
+.deljump{
+  display:flex;align-items:center;gap:8px;margin:0 0 16px;
+  padding:10px 14px;border-radius:14px;cursor:pointer;
+  border:1px dashed #e0c9a6;background:#fffaf0;color:#5a4632;
+  font:inherit;font-size:14px;font-weight:700;
+}
+.deljump b{background:#f7e4e1;color:#a52a1e;border-radius:999px;padding:1px 9px;font-size:13px}
+.grouphead--del.is-flash h2{color:#a52a1e}
+.delico{font-size:16px}
+.delempty{
+  display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;
+  padding:22px 14px;border-radius:16px;border:1px dashed #e6d7bf;background:#fffdf7;color:#8a7561;
+  font-size:13px;line-height:1.6;
+}
+.delempty__ico{font-size:22px;opacity:.55}
+.delempty b{color:#5a4632;font-size:14px}

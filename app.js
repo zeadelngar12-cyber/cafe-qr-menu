@@ -156,6 +156,16 @@
     return "";
   }
 
+  /* مربع السعر: المقاس فوق والسعر تحت — مربع مش كبسولة */
+  function priceTile(label, price) {
+    var el = document.createElement("div");
+    el.className = "price" + (label ? "" : " price--solo");
+    el.setAttribute("aria-label", (label ? label + " " : "") + money(price) + " " + CUR);
+    el.innerHTML = (label ? '<span class="price__size">' + esc(label) + '</span>' : '') +
+      '<span class="price__val">' + money(price) + " " + CUR + '</span>';
+    return el;
+  }
+
   function control(key, item, price, label) {
     if (label === undefined || label === null) {
       var ps = (item && item.prices) || [];
@@ -164,9 +174,8 @@
       }
     }
     if (state.paused) {
-      var off = document.createElement("div");
-      off.className = "price is-off";
-      off.textContent = (label ? label + " · " : "") + money(price) + " " + CUR;
+      var off = priceTile(label, price);
+      off.className = "price is-off" + (label ? "" : " price--solo");
       off.setAttribute("role", "button");
       off.setAttribute("tabindex", "0");
       off.addEventListener("click", function () { toast("الطلبات متوقفة مؤقتاً"); });
@@ -183,8 +192,7 @@
       btns[0].addEventListener("click", function () { add(item, price, +1); });
       btns[1].addEventListener("click", function () { add(item, price, -1); });
     } else {
-      el.className = "price";
-      el.textContent = (label ? label + " · " : "") + money(price) + " " + CUR;
+      el = priceTile(label, price);
       el.setAttribute("role", "button");
       el.setAttribute("tabindex", "0");
       el.addEventListener("click", function () { add(item, price, +1); });
@@ -212,7 +220,7 @@
     var head = document.createElement("div");
     head.className = "sect__head";
     head.innerHTML = '<h2 class="sect__title">' + esc(cat.name) + '</h2>' +
-      '<div class="sect__line"></div><span class="sect__count">' + cat.items.length + '</span>';
+      '<div class="sect__line"></div>';
     sect.appendChild(head);
 
     var list = document.createElement("div");

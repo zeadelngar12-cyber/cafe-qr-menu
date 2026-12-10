@@ -1,7 +1,7 @@
 /* ============================================================
    لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
-window.MANAGER_JS_V = "30";
+window.MANAGER_JS_V = "31";
 (function () {
   "use strict";
 
@@ -887,7 +887,7 @@ window.MANAGER_JS_V = "30";
       '<div class="trashrow">' +
         '<span class="trashico" aria-hidden="true">🗑</span>' +
         '<span class="trashname">الحسابات المحذوفة' +
-          '<small>' + (delN ? delN + ' حساب محذوف' : 'مفيش حسابات محذوفة') + '</small>' +
+          '<small>' + (delN ? delN + ' محذوف (حسابات وطلبات)' : 'مفيش حاجة محذوفة') + '</small>' +
         '</span>' +
         '<span class="trashcount">' + delN + '</span>' +
         '<span class="trashtar" aria-hidden="true">‹</span>' +

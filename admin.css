@@ -421,3 +421,11 @@ body.has-alert{padding-bottom:104px}
   caret-color:#ffb4a8;
 }
 .calc__input:focus{outline:none}
+
+/* لينك صورة الصنف جنب اختيار الصورة */
+.photoedit__url{display:flex;gap:8px;align-items:center;margin-top:8px}
+.photoedit__url input{
+  flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;
+  background:#fffdf8;font:inherit;font-size:14px;
+}
+.photoedit__url .btn{width:auto;flex:none;white-space:nowrap}

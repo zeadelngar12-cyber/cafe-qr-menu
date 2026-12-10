@@ -13,7 +13,7 @@
   var SEEN_KEY = "seen_" + CFG.slug;
 
   var state = {
-    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [],
+    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [], pendingPhoto: null,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
     calc: { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false },
@@ -1360,12 +1360,14 @@
 
     box.querySelectorAll("[data-edit]").forEach(function (b) {
       b.addEventListener("click", function () {
+        state.pendingPhoto = null;
         state.editor = { id: Number(b.dataset.edit) };
         renderMenuTab();
       });
     });
     box.querySelectorAll("[data-add]").forEach(function (b) {
       b.addEventListener("click", function () {
+        state.pendingPhoto = null;
         state.editor = { newFor: Number(b.dataset.add) };
         renderMenuTab();
       });
@@ -1401,6 +1403,59 @@
     return found;
   }
 
+  var photoCache2 = {};
+  function loadEditorPhoto(id) {
+    if (!id) return;
+    var key = String(id);
+    var box = $("edPhotoPrev");
+    if (!box) return;
+    if (photoCache2[key]) { box.innerHTML = '<img src="' + photoCache2[key] + '" alt="" />'; return; }
+    sb.rpc("item_photo", { p_slug: CFG.slug, p_item_id: Number(id) }).then(function (res) {
+      var d = (res && res.data) || {};
+      if (!d || !d.ok || !d.data) return;
+      var url = "data:" + (d.mime || "image/jpeg") + ";base64," + d.data;
+      photoCache2[key] = url;
+      var b = $("edPhotoPrev");
+      if (b) b.innerHTML = '<img src="' + url + '" alt="" />';
+    }).catch(function () {});
+  }
+
+  function photoBlockHtml(it, isNew) {
+    var id = isNew ? null : it.id;
+    var pend = state.pendingPhoto || "";
+    var has = isNew ? !!pend : !!state.photos[String(id)];
+    var prev = pend
+      ? '<img src="' + pend + '" alt="" />'
+      : (has
+          ? (photoCache2[String(id)] ? '<img src="' + photoCache2[String(id)] + '" alt="" />' : '<span class="photoedit__on">📷 في صورة محفوظة</span>')
+          : '<span class="photoedit__off">مفيش صورة</span>');
+    return '<div class="photoedit" id="edPhotoBox">' +
+      '<div class="photoedit__prev" id="edPhotoPrev">' + prev + '</div>' +
+      '<div class="row2">' +
+        '<label class="btn btn--ghost btn--sm photoedit__pick">' +
+          (has ? 'تغيير الصورة' : 'ضيف صورة') +
+          '<input id="edPhoto" type="file" accept="image/*" hidden />' +
+        '</label>' +
+        (has ? '<button class="btn btn--ghost btn--sm" id="edPhotoDel" type="button" style="color:#a52a1e">شيل الصورة</button>' : '') +
+      '</div>' +
+      '<div class="photoedit__url">' +
+        '<input id="edPhotoUrl" type="url" dir="ltr" inputmode="url" placeholder="أو الصق لينك صورة" />' +
+        '<button class="btn btn--ghost btn--sm" id="edPhotoUrlBtn" type="button">استخدم اللينك</button>' +
+      '</div>' +
+      '</div>';
+  }
+
+  function findNewItemId(catId, name) {
+    var best = null;
+    (state.data.categories || []).forEach(function (c) {
+      if (Number(c.id) !== Number(catId)) return;
+      (c.items || []).forEach(function (i) {
+        if (String(i.name || "").trim() === name && (best === null || Number(i.id) > best)) best = Number(i.id);
+      });
+    });
+    return best;
+  }
+
   function editorHtml(it, catId) {
     var isNew = !it;
     it = it || { name: "", price: "", price2: "" };
@@ -1415,24 +1470,7 @@
       '<button class="btn btn--dark btn--sm" id="edSave" type="button">حفظ</button>' +
       '<button class="btn btn--ghost btn--sm" id="edCancel" type="button">إلغاء</button>' +
       '</div>' +
-      (isNew
-        ? '<p class="hint">احفظ الصنف الأول، وبعدها تقدر تضيف صورته.</p>'
-        : '<div class="photoedit">' +
-            '<div class="photoedit__prev" id="edPhotoPrev">' +
-              (state.photos[String(it.id)]
-                ? '<span class="photoedit__on">📷 في صورة محفوظة</span>'
-                : '<span class="photoedit__off">مفيش صورة</span>') +
-            '</div>' +
-            '<div class="row2">' +
-              '<label class="btn btn--ghost btn--sm photoedit__pick">' +
-                (state.photos[String(it.id)] ? 'تغيير الصورة' : 'ضيف صورة') +
-                '<input id="edPhoto" type="file" accept="image/*" hidden />' +
-              '</label>' +
-              (state.photos[String(it.id)]
-                ? '<button class="btn btn--ghost btn--sm" id="edPhotoDel" type="button" style="color:#a52a1e">شيل الصورة</button>'
-                : '') +
-            '</div>' +
-          '</div>') +
+      photoBlockHtml(it, isNew) +
       (isNew ? "" : '<button class="btn btn--ghost btn--sm" id="edDelete" type="button" style="margin-top:8px;color:#a52a1e">حذف الصنف</button>') +
       '</div>';
   }
@@ -1493,47 +1531,104 @@
         setData(d);
         return new Promise(function (r) { loadPrices(r); });
       }).then(function () {
+        var pend = state.pendingPhoto;
+        var newId = (!id && pend) ? findNewItemId(catId, name) : null;
+        state.pendingPhoto = null;
         state.editor = null;
         renderMenuTab();
         toast(id ? "اتحفظ" : "الصنف اتضاف للمنيو");
+        if (newId && pend) {
+          sb.rpc("photo_save", {
+            p_slug: CFG.slug, p_pass: state.pass, p_item_id: newId, p_mime: "image/jpeg", p_data: pend.split(",")[1]
+          }).then(function (res) {
+            var dd = (res && res.data) || {};
+            if (!dd.ok) throw new Error("failed");
+            state.photos[String(newId)] = 1;
+            photoCache2[String(newId)] = pend;
+            renderMenuTab();
+            toast("الصورة اتحفظت");
+          }).catch(function () { toast("الصنف اتحفظ، بس الصورة مش اتحفظت"); });
+        }
       }).catch(function () { toast("مش عارف أحفظ"); });
     });
+
+    function showPreview(dataUrl) {
+      var prev = form.querySelector("#edPhotoPrev");
+      if (prev) prev.innerHTML = '<img src="' + dataUrl + '" alt="" />';
+    }
+
+    function handlePhoto(dataUrl) {
+      if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
+      if (!id) {
+        state.pendingPhoto = dataUrl;
+        showPreview(dataUrl);
+        toast("الصورة هتتحفظ مع الصنف");
+        return;
+      }
+      var b64 = dataUrl.split(",")[1];
+      sb.rpc("photo_save", {
+        p_slug: CFG.slug, p_pass: state.pass, p_item_id: id, p_mime: "image/jpeg", p_data: b64
+      }).then(function (res) {
+        var d = (res && res.data) || {};
+        if (!d.ok) throw new Error(d.error || "failed");
+        state.photos[String(id)] = 1;
+        photoCache2[String(id)] = dataUrl;
+        showPreview(dataUrl);
+        toast("الصورة اتحفظت");
+        setTimeout(function () { renderMenuTab(); }, 500);
+      }).catch(function () { toast("مش عارف أحفظ الصورة"); });
+    }
 
     var pick = form.querySelector("#edPhoto");
     if (pick) {
       pick.addEventListener("change", function () {
         var f = pick.files && pick.files[0];
         if (!f) return;
-        openCropper(f, { kind: "item", aspect: 1, outW: 800, title: "ظبط صورة الصنف" }, function (dataUrl) {
-          if (!dataUrl) { toast("الصورة كبيرة أوي، جرّب صورة أصغر"); return; }
-          var b64 = dataUrl.split(",")[1];
-          sb.rpc("photo_save", {
-            p_slug: CFG.slug, p_pass: state.pass, p_item_id: id, p_mime: "image/jpeg", p_data: b64
-          }).then(function (res) {
-            var d = (res && res.data) || {};
-            if (!d.ok) throw new Error(d.error || "failed");
-            state.photos[String(id)] = 1;
-            var prev = form.querySelector("#edPhotoPrev");
-            if (prev) prev.innerHTML = '<img src="' + dataUrl + '" alt="" />';
-            toast("الصورة اتحفظت");
-            setTimeout(function () { renderMenuTab(); }, 500);
-          }).catch(function () { toast("مش عارف أحفظ الصورة"); });
-        });
+        openCropper(f, { kind: "item", aspect: 1, outW: 800, title: "ظبط صورة الصنف" }, handlePhoto);
+      });
+    }
+
+    var urlBtn = form.querySelector("#edPhotoUrlBtn");
+    if (urlBtn) {
+      urlBtn.addEventListener("click", function () {
+        var u = (form.querySelector("#edPhotoUrl").value || "").trim();
+        if (!u) { toast("الصق لينك الصورة الأول"); return; }
+        if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+        urlBtn.disabled = true;
+        urlBtn.textContent = "بيحمّل…";
+        fetch(u, { mode: "cors" }).then(function (r) {
+          if (!r.ok) throw new Error("http " + r.status);
+          return r.blob();
+        }).then(function (b) {
+          if (!b || !/^image\//.test(b.type || "")) throw new Error("not image");
+          var f = new File([b], "photo.jpg", { type: b.type || "image/jpeg" });
+          openCropper(f, { kind: "item", aspect: 1, outW: 800, title: "ظبط صورة الصنف" }, handlePhoto);
+        }).catch(function () {
+          toast("اللينك ده مش بيسمح بالتحميل، نزّل الصورة وارفعها من الموبايل");
+        }).then(function () { urlBtn.disabled = false; urlBtn.textContent = "استخدم اللينك"; });
       });
     }
 
     var pdel = form.querySelector("#edPhotoDel");
     if (pdel) {
       pdel.addEventListener("click", function () {
+        if (!id) {
+          state.pendingPhoto = null;
+          renderMenuTab();
+          return;
+        }
         sb.rpc("photo_del", { p_slug: CFG.slug, p_pass: state.pass, p_item_id: id }).then(function (res) {
           var d = (res && res.data) || {};
           if (!d.ok) throw new Error("failed");
           delete state.photos[String(id)];
+          delete photoCache2[String(id)];
           toast("الصورة اتشالت");
           renderMenuTab();
         }).catch(function () { toast("مش عارف أشيل الصورة"); });
       });
     }
+
+    if (id && state.photos[String(id)]) loadEditorPhoto(id);
 
     var del = form.querySelector("#edDelete");
     if (del) del.addEventListener("click", function () {

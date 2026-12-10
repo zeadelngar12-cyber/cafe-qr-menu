@@ -13,7 +13,7 @@
   var SEEN_KEY = "seen_" + CFG.slug;
 
   var state = {
-    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null,
+    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [],
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
     calc: { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false },
@@ -35,6 +35,26 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { t.classList.remove("is-on"); }, 1800);
   }
+  /* ---------- المحذوفة: تقسيم الطلبات ---------- */
+  function splitOrders(list) {
+    var act = [], del = [];
+    (list || []).forEach(function (o) { if (o && o.deleted_at) del.push(o); else act.push(o); });
+    return { active: act, deleted: del };
+  }
+  function setData(d) {
+    d = d || {};
+    var sp = splitOrders(d.orders);
+    d.orders = sp.active;
+    d.deleted = sp.deleted;
+    state.data = d;
+  }
+  function stampLabel(iso) {
+    if (!iso) return "—";
+    var dd = new Date(iso);
+    if (isNaN(dd.getTime())) return "—";
+    return timeLabel(iso);
+  }
+
   /* ============================================================
      تنبيه الطلبات الجديدة
      صوت + شريط أحمر + عدّاد على التاب — من غير ما حد يعمل ريفريش
@@ -282,7 +302,9 @@
 
   function fullRefresh() {
     return api("orders").then(function (d) {
-      state.data.orders = d.orders || [];
+      var sp = splitOrders(d.orders);
+      state.data.orders = sp.active;
+      state.data.deleted = sp.deleted;
       state.alert.lastFull = Date.now();
       state.alert.idsSig = newSig();
       if (state.tab === "orders") renderOrders();
@@ -383,7 +405,7 @@
     $("loginBtn").textContent = "بيدخل…";
     state.pass = pass;
     api("bootstrap").then(function (d) {
-      state.data = d;
+      setData(d);
       try { sessionStorage.setItem(PASS_KEY, pass); } catch (e) {}
       $("loginErr").textContent = "";
       showApp();
@@ -543,7 +565,8 @@
 
     box.innerHTML = head +
       groupHtml("بره المكان", outside, "out") +
-      groupHtml("جوه المكان", inside, "in");
+      groupHtml("جوه المكان", inside, "in") +
+      deletedHtml();
 
     box.querySelectorAll("#orderFilter button").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -552,6 +575,40 @@
       });
     });
     bindOrderButtons(box);
+  }
+
+  function deletedHtml() {
+    var list = (state.data.deleted || []).slice().sort(function (a, b) {
+      return (Date.parse(b.deleted_at) || 0) - (Date.parse(a.deleted_at) || 0);
+    });
+    var h = '<div class="grouphead grouphead--del"><h2>المحذوفة</h2><span class="pill pill--del">' + list.length + '</span><div class="line"></div></div>';
+    if (!list.length) return h + '<p class="hint">مفيش طلبات محذوفة. أي طلب تحذفه هييجي هنا وتقدر ترجّعه.</p>';
+    return h + list.map(function (o) { return delCardHtml(o); }).join("");
+  }
+
+  function delCardHtml(o) {
+    var kind = o.mode === "inside" ? "in" : "out";
+    var items = (o.items || []).map(function (it) {
+      return '<div class="ocard__item"><span>' + esc(it.name) + (it.label ? ' <span style="font-size:11px;color:#8a7561">' + esc(it.label) + '</span>' : '') + ' × ' + it.qty + '</span><b>' + money(it.price * it.qty) + " " + CUR + '</b></div>';
+    }).join("");
+    var where = o.mode === "inside"
+      ? "ترابيزة: " + esc(o.table_label || "—")
+      : "عنوان: " + esc(o.address || "—");
+    return '<article class="ocard ocard--del" data-delid="' + esc(o.id) + '">' +
+      '<div class="ocard__top">' +
+      '<span class="badge badge--' + kind + '">' + (kind === "in" ? "جوه" : "بره") + '</span>' +
+      '<span class="badge badge--trash">محذوف</span>' +
+      '<span class="ocard__name">' + esc(o.customer_name) + '</span>' +
+      '<span class="ocard__time">' + stampLabel(o.created_at) + '</span>' +
+      '</div>' +
+      '<div class="ocard__where">' + where + '</div>' +
+      '<div class="ocard__items">' + items + '</div>' +
+      (o.note ? '<div class="ocard__note">📝 ' + esc(o.note) + '</div>' : "") +
+      '<div class="ocard__meta">اتحذف: ' + stampLabel(o.deleted_at) + '</div>' +
+      '<div class="ocard__foot">' +
+      '<span class="ocard__total">' + money(o.total) + " " + CUR + '</span>' +
+      '<button class="btn btn--ghost btn--sm" data-restore="' + esc(o.id) + '" type="button" style="width:auto;padding:9px 16px">رجّعه</button>' +
+      '</div></article>';
   }
 
   function groupHtml(title, list, kind) {
@@ -611,12 +668,43 @@
     box.querySelectorAll("[data-undo]").forEach(function (b) {
       b.addEventListener("click", function () { setStatus(b.dataset.undo, "new"); });
     });
+    box.querySelectorAll("[data-restore]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.dataset.restore;
+        b.disabled = true;
+        sb.rpc("manager_trash", { p_slug: CFG.slug, p_pass: state.pass, p_id: id, p_restore: true }).then(function (res) {
+          var d = (res && res.data) || {};
+          if (!d.ok) throw new Error(d.error || "failed");
+          var back = null;
+          state.data.deleted = (state.data.deleted || []).filter(function (o) {
+            if (o.id === id) { back = o; return false; }
+            return true;
+          });
+          if (back) {
+            delete back.deleted_at;
+            state.data.orders = [back].concat(state.data.orders || []);
+          }
+          renderOrders(); refreshAlert(); toast("رجع للطلبات");
+        }).catch(function () { b.disabled = false; toast("مش عارف أرجّعه"); });
+      });
+    });
     box.querySelectorAll("[data-del]").forEach(function (b) {
       b.addEventListener("click", function () {
         if (!confirm("تحذف الطلب ده؟")) return;
-        api("order_delete", { id: b.dataset.del }).then(function () {
-          state.data.orders = state.data.orders.filter(function (o) { return o.id !== b.dataset.del; });
-          renderOrders(); refreshAlert(); toast("اتحذف");
+        var id = b.dataset.del;
+        sb.rpc("manager_trash", { p_slug: CFG.slug, p_pass: state.pass, p_id: id }).then(function (res) {
+          var d = (res && res.data) || {};
+          if (!d.ok) throw new Error(d.error || "failed");
+          var moved = null;
+          state.data.orders = state.data.orders.filter(function (o) {
+            if (o.id === id) { moved = o; return false; }
+            return true;
+          });
+          if (moved) {
+            moved.deleted_at = new Date().toISOString();
+            state.data.deleted = [moved].concat(state.data.deleted || []);
+          }
+          renderOrders(); refreshAlert(); toast("اتحذف — تقدر ترجّعه من المحذوفة");
         }).catch(function () { toast("مش عارف أحذفه"); });
       });
     });
@@ -1402,7 +1490,7 @@
       save.then(function () {
         return api("bootstrap");
       }).then(function (d) {
-        state.data = d;
+        setData(d);
         return new Promise(function (r) { loadPrices(r); });
       }).then(function () {
         state.editor = null;
@@ -1451,7 +1539,7 @@
     if (del) del.addEventListener("click", function () {
       if (!confirm("تحذف الصنف من المنيو نهائي؟")) return;
       api("item_delete", { id: id }).then(function () { return api("bootstrap"); })
-        .then(function (d) { state.data = d; state.editor = null; renderMenuTab(); toast("اتحذف"); })
+        .then(function (d) { setData(d); state.editor = null; renderMenuTab(); toast("اتحذف"); })
         .catch(function () { toast("مش عارف أحذفه"); });
     });
   }
@@ -1492,6 +1580,16 @@
       '<label class="field"><span>سطر تحت الاسم</span><input id="stTag" type="text" value="' + esc(c.tagline || "") + '" /></label>' +
       '<label class="field"><span>رقم التليفون (اختياري)</span><input id="stPhone" type="tel" dir="ltr" value="' + esc(c.phone || "") + '" /></label>' +
       '<button class="btn btn--dark btn--sm" id="stSave" type="button">حفظ البيانات</button>' +
+      '</div>' +
+
+      '<div class="panel" style="margin-top:14px">' +
+      '<h2>لينكات الكافيه</h2>' +
+      '<p class="muted" style="margin-bottom:14px">بتظهر كأزرار صغيرة جنب اسم الكافيه في منيو العميل. سيب أي خانة فاضية ومش هتظهر.</p>' +
+      '<label class="field"><span>فيسبوك (لينك الصفحة)</span><input id="stFb" type="url" dir="ltr" placeholder="https://facebook.com/…" /></label>' +
+      '<label class="field"><span>إنستجرام (لينك الحساب)</span><input id="stIg" type="url" dir="ltr" placeholder="https://instagram.com/…" /></label>' +
+      '<label class="field"><span>واتساب (رقم الموبايل)</span><input id="stWa" type="tel" dir="ltr" placeholder="01xxxxxxxxx" /></label>' +
+      '<label class="field"><span>اللوكيشن (لينك خرائط جوجل أو العنوان)</span><input id="stMap" type="text" placeholder="لينك الماب أو اسم المكان" /></label>' +
+      '<button class="btn btn--dark btn--sm" id="stLinksSave" type="button">حفظ اللينكات</button>' +
       '</div>' +
 
       '<div class="panel" style="margin-top:14px">' +
@@ -1547,6 +1645,36 @@
         toast("اتحفظ");
       }).catch(function () { toast("مش عارف أحفظ"); });
     });
+
+    sb.rpc("manager_social", { p_slug: CFG.slug, p_pass: state.pass }).then(function (res) {
+      var d = (res && res.data) || {};
+      if (!d.ok) return;
+      if ($("stFb")) $("stFb").value = d.fb || "";
+      if ($("stIg")) $("stIg").value = d.ig || "";
+      if ($("stWa")) $("stWa").value = d.wa || "";
+      if ($("stMap")) $("stMap").value = d.map || "";
+    }).catch(function () {});
+
+    var lkSave = $("stLinksSave");
+    if (lkSave) {
+      lkSave.addEventListener("click", function () {
+        lkSave.disabled = true;
+        sb.rpc("manager_social", {
+          p_slug: CFG.slug, p_pass: state.pass,
+          p_payload: {
+            fb: $("stFb").value.trim(),
+            ig: $("stIg").value.trim(),
+            wa: $("stWa").value.trim(),
+            map: $("stMap").value.trim()
+          }
+        }).then(function (res) {
+          var d = (res && res.data) || {};
+          if (!d.ok) throw new Error(d.error || "failed");
+          toast("اتحفظ");
+        }).catch(function () { toast("مش عارف أحفظ"); })
+          .then(function () { lkSave.disabled = false; });
+      });
+    }
 
     var bf = $("bannerFile");
     if (bf) {
@@ -1781,7 +1909,7 @@
     if (saved) {
       state.pass = saved;
       api("bootstrap").then(function (d) {
-        state.data = d;
+        setData(d);
         showApp();
       }).catch(function () { logout(true); });
     }

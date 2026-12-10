@@ -541,7 +541,11 @@
     if (state.tab === "orders") renderOrders();
     if (state.tab === "tabs") renderTabs();
     if (state.tab === "menu") renderMenuTab();
-    if (state.tab === "calc") renderCalc();
+    if (state.tab === "calc") {
+      renderCalc();
+      var ci = $("calcInput");
+      if (ci) { try { ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length); } catch (e) {} }
+    }
     if (state.tab === "settings") renderSettings();
     syncBadge();
   }
@@ -1998,6 +2002,30 @@
     paintCalc();
   }
   var calcPainted = "0";
+
+  /* الكيبورد بيشتغل في الحاسبة من غير ما تدوس على الشاشة */
+  function onCalcDocKey(e) {
+    if (state.tab !== "calc") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t && t.id === "calcInput") return;
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "")) return;
+    if (t && t.isContentEditable) return;
+    var k = e.key;
+    if (!k) return;
+    if (k === "Enter" || k === "=") { e.preventDefault(); calcPress("="); return; }
+    if (k === "Backspace" || k === "Delete") { e.preventDefault(); calcPress("back"); return; }
+    if (k === "Escape" || k === "c" || k === "C") { e.preventDefault(); calcClear(); paintCalc(); return; }
+    if (k === "%") { e.preventDefault(); calcPercent(); return; }
+    if (k === "*" || k === "x" || k === "X") { e.preventDefault(); calcPress("×"); return; }
+    if (k === "/") { e.preventDefault(); calcPress("÷"); return; }
+    if (k === "-") { e.preventDefault(); calcPress("−"); return; }
+    if (k === "+") { e.preventDefault(); calcPress("+"); return; }
+    if (k === "." || k === ",") { e.preventDefault(); calcPress("."); return; }
+    if (/^[0-9]$/.test(k)) { e.preventDefault(); calcPress(k); return; }
+  }
+  document.addEventListener("keydown", onCalcDocKey, true);
+
   function calcPercent() {
     var c = state.calc;
     if (c.error) { calcClear(); }
@@ -2089,6 +2117,15 @@
         });
         inp.addEventListener("focus", function () {
           try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+        });
+        inp.addEventListener("blur", function () {
+          setTimeout(function () {
+            if (state.tab !== "calc") return;
+            var a = document.activeElement;
+            if (!a || a === document.body || a === document.documentElement) {
+              try { inp.focus(); } catch (e) {}
+            }
+          }, 60);
         });
       }
     }

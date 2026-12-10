@@ -438,3 +438,9 @@ input,textarea,select{font:inherit;color:inherit}
 .badge--trash{background:#f7e4e1;color:#a52a1e}
 .ocard--del{border-style:dashed;opacity:.94}
 .ocard__meta{font-size:12px;color:#8a7561;margin-top:6px}
+
+/* الأيقونات على جنبي الاسم والاسم في النص */
+.brand.has-links{display:flex;align-items:center;justify-content:center;gap:10px;width:100%}
+.brand.has-links .brand__links{flex:1 1 0;min-width:0}
+.brand.has-links .brand__text{flex:0 1 auto;min-width:0;text-align:center}
+.brand__link{pointer-events:auto}

@@ -461,3 +461,9 @@ body.has-alert{padding-bottom:104px}
 .delpage__head{display:flex;align-items:center;gap:10px;margin:2px 0 14px}
 .delpage__head h2{font-size:17px;font-weight:800;display:flex;align-items:center;gap:6px}
 .delpage__back{font-size:20px;line-height:1;flex:none}
+.delbar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.delbar .btn{width:auto;padding:9px 14px}
+.delbar__all{color:#a52a1e}
+.delbar .btn:disabled{opacity:.45}
+.delchk{display:inline-flex;align-items:center;flex:none;margin-inline-end:2px}
+.delchk input{width:20px;height:20px;accent-color:#a52a1e;margin:0}

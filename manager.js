@@ -1,7 +1,7 @@
 /* ============================================================
    لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
-window.MANAGER_JS_V = "31";
+window.MANAGER_JS_V = "32";
 (function () {
   "use strict";
 
@@ -14,7 +14,7 @@ window.MANAGER_JS_V = "31";
   var SEEN_KEY = "seen_" + CFG.slug;
 
   var state = {
-    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [], deletedTabs: [], pendingPhoto: null, delView: false,
+    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null, deleted: [], deletedTabs: [], purgeSel: {}, pendingPhoto: null, delView: false,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
     calc: { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false },
@@ -607,13 +607,20 @@ window.MANAGER_JS_V = "31";
 
   function deletedPageHtml() {
     var all = deletedAll();
+    var empty = !all.length;
+    var selN = Object.keys(state.purgeSel || {}).length;
     var h = '<div class="delpage">' +
       '<div class="delpage__head">' +
         '<button class="iconbtn delpage__back" id="delBack" type="button" aria-label="رجوع">›</button>' +
         '<h2><span aria-hidden="true">🗑</span> الحسابات المحذوفة</h2>' +
         '<span class="pill pill--del">' + all.length + '</span>' +
+      '</div>' +
+      '<div class="delbar">' +
+        '<button class="btn btn--ghost btn--sm" id="delSelAll" type="button"' + (empty ? " disabled" : "") + '>تحديد الكل</button>' +
+        '<button class="btn btn--dark btn--sm" id="delPurgeSel" type="button"' + (empty || !selN ? " disabled" : "") + '>حذف المحدد' + (selN ? " (" + selN + ")" : "") + '</button>' +
+        '<button class="btn btn--ghost btn--sm delbar__all" id="delPurgeAll" type="button"' + (empty ? " disabled" : "") + '>حذف الجميع</button>' +
       '</div>';
-    if (!all.length) {
+    if (empty) {
       return h + '<div class="delempty">' +
         '<span class="delempty__ico" aria-hidden="true">🗑</span>' +
         '<b>مفيش حاجة محذوفة دلوقتي</b>' +
@@ -625,12 +632,83 @@ window.MANAGER_JS_V = "31";
     }).join("") + '</div>';
   }
 
+  function purgeEntries(keys) {
+    var ids = { order: [], tab: [] };
+    keys.forEach(function (k) {
+      var p = String(k).split(":");
+      if (ids[p[0]]) ids[p[0]].push(p[1]);
+    });
+    return sb.rpc("manager_purge", {
+      p_slug: CFG.slug, p_pass: state.pass,
+      p_orders: ids.order, p_tabs: ids.tab
+    }).then(function (res) {
+      var d = (res && res.data) || {};
+      if (!d.ok) throw new Error(d.error || "failed");
+      state.data.deleted = (state.data.deleted || []).filter(function (o) { return ids.order.indexOf(String(o.id)) < 0; });
+      state.deletedTabs = (state.deletedTabs || []).filter(function (t) { return ids.tab.indexOf(String(t.id)) < 0; });
+      state.purgeSel = {};
+      renderTabs();
+      toast("اتحذف نهائي");
+    });
+  }
+
   function bindDeletedActions(box) {
     var back = box.querySelector("#delBack");
     if (back) back.addEventListener("click", function () {
       state.delView = false;
+      state.purgeSel = {};
       renderTabs();
     });
+
+    box.querySelectorAll("[data-pick]").forEach(function (cb) {
+      cb.addEventListener("change", function () {
+        if (cb.checked) state.purgeSel[cb.dataset.pick] = 1;
+        else delete state.purgeSel[cb.dataset.pick];
+        var sel = box.querySelector("#delPurgeSel");
+        var n = Object.keys(state.purgeSel).length;
+        if (sel) {
+          sel.disabled = !n;
+          sel.textContent = "حذف المحدد" + (n ? " (" + n + ")" : "");
+        }
+        var all = box.querySelector("#delSelAll");
+        if (all) all.textContent = (n && n === deletedAll().length) ? "إلغاء التحديد" : "تحديد الكل";
+      });
+    });
+
+    var selAll = box.querySelector("#delSelAll");
+    if (selAll) selAll.addEventListener("click", function () {
+      var all = deletedAll();
+      var every = all.length && Object.keys(state.purgeSel).length === all.length;
+      state.purgeSel = {};
+      if (!every) all.forEach(function (x) {
+        state.purgeSel[x.kind + ":" + (x.kind === "tab" ? x.t.id : x.o.id)] = 1;
+      });
+      renderTabs();
+    });
+
+    var purgeSel = box.querySelector("#delPurgeSel");
+    if (purgeSel) purgeSel.addEventListener("click", function () {
+      var keys = Object.keys(state.purgeSel);
+      if (!keys.length) return;
+      var total = deletedAll().length;
+      var msg = keys.length === total
+        ? "هتحذف الكل (" + total + ") نهائي؟ مش هيرجع تاني خالص."
+        : "هتحذف " + keys.length + " نهائي؟ مش هيرجعوا تاني خالص.";
+      if (!confirm(msg)) return;
+      purgeSel.disabled = true;
+      purgeEntries(keys).catch(function () { purgeSel.disabled = false; toast("مش عارف أحذف"); });
+    });
+
+    var purgeAll = box.querySelector("#delPurgeAll");
+    if (purgeAll) purgeAll.addEventListener("click", function () {
+      var all = deletedAll();
+      if (!all.length) return;
+      var keys = all.map(function (x) { return x.kind + ":" + (x.kind === "tab" ? x.t.id : x.o.id); });
+      if (!confirm("هتحذف الكل (" + keys.length + ") نهائي؟ مش هيرجع تاني خالص.")) return;
+      purgeAll.disabled = true;
+      purgeEntries(keys).catch(function () { purgeAll.disabled = false; toast("مش عارف أحذف"); });
+    });
+
     box.querySelectorAll("[data-restore]").forEach(function (b) {
       b.addEventListener("click", function () {
         var id = b.dataset.restore;
@@ -672,6 +750,7 @@ window.MANAGER_JS_V = "31";
     }).join("");
     return '<article class="ocard ocard--del" data-deltabid="' + esc(t.id) + '">' +
       '<div class="ocard__top">' +
+      '<label class="delchk"><input type="checkbox" data-pick="tab:' + esc(t.id) + '"' + (state.purgeSel["tab:" + t.id] ? " checked" : "") + ' /><span></span></label>' +
       '<span class="badge badge--in">حساب محذوف</span>' +
       '<span class="ocard__name">' + esc(t.label) + '</span>' +
       '<span class="ocard__time">' + timeLabel(t.created_at) + '</span>' +
@@ -694,6 +773,7 @@ window.MANAGER_JS_V = "31";
       : "عنوان: " + esc(o.address || "—");
     return '<article class="ocard ocard--del" data-delid="' + esc(o.id) + '">' +
       '<div class="ocard__top">' +
+      '<label class="delchk"><input type="checkbox" data-pick="order:' + esc(o.id) + '"' + (state.purgeSel["order:" + o.id] ? " checked" : "") + ' /><span></span></label>' +
       '<span class="badge badge--' + kind + '">' + (kind === "in" ? "جوه" : "بره") + '</span>' +
       '<span class="badge badge--trash">طلب محذوف</span>' +
       '<span class="ocard__name">' + esc(o.customer_name) + '</span>' +

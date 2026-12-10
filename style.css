@@ -347,3 +347,22 @@ input,textarea,select{font:inherit;color:inherit}
   .banner:not([hidden]){max-width:560px;margin-inline:auto}
   .banner:not([hidden]) + .topbar{max-width:560px;margin-inline:auto}
 }
+
+/* ============ لمسة عمق خفيفة على منيو العميل (نفس التخطيط بالحرف) ============ */
+.item{
+  background:linear-gradient(180deg,#fffefb,#fdf8ee);
+  border-color:rgba(36,24,18,.09);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 1px 2px rgba(36,24,18,.05), 0 10px 20px -14px rgba(36,24,18,.45);
+}
+.item:active{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 2px 4px rgba(36,24,18,.06), 0 5px 10px -8px rgba(36,24,18,.4);
+}
+.sect__title{text-shadow:0 1px 0 rgba(255,255,255,.75)}
+.chip{box-shadow:inset 0 1px 0 rgba(255,255,255,.96), 0 2px 0 rgba(183,138,52,.14), var(--shadow-sm)}
+.price{box-shadow:0 2px 0 rgba(183,138,52,.3), inset 0 1px 0 rgba(255,255,255,.9), 0 8px 14px -10px rgba(36,24,18,.6)}
+.btn--dark{box-shadow:0 3px 0 rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.18), 0 16px 26px -16px rgba(36,24,18,.9)}
+.btn--dark:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.14)}
+.btn--ghost{box-shadow:inset 0 1px 0 rgba(255,255,255,.96), 0 2px 0 rgba(183,138,52,.16), var(--shadow-sm)}
+.btn--ghost:active{transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.8), 0 1px 0 rgba(183,138,52,.14)}
+.cartbar__btn{box-shadow:0 3px 0 rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.18), 0 18px 30px -14px rgba(36,24,18,.85)}
+.sheet{box-shadow:inset 0 2px 0 rgba(255,255,255,.8), var(--shadow-lg)}

@@ -444,3 +444,12 @@ input,textarea,select{font:inherit;color:inherit}
 .brand.has-links .brand__links{flex:1 1 0;min-width:0}
 .brand.has-links .brand__text{flex:0 1 auto;min-width:0;text-align:center}
 .brand__link{pointer-events:auto}
+
+/* علامة X لحذف صنف من السلة */
+.line__rm{
+  flex:none;width:30px;height:30px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--line);background:#fffdf7;color:#a52a1e;
+  font-size:14px;line-height:1;cursor:pointer;
+}
+.line__rm:active{transform:translateY(1px);background:#fdeeea}

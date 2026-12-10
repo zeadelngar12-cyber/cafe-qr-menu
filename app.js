@@ -540,6 +540,7 @@
         '<div class="qty"><button type="button" data-plus="' + i + '">+</button><span>' + l.qty +
         '</span><button type="button" data-minus="' + i + '">−</button></div>' +
         '<div class="line__sum">' + money(l.price * l.qty) + ' ' + CUR + '</div>' +
+        '<button class="line__rm" type="button" data-rm="' + i + '" aria-label="حذف الصنف من السلة">✕</button>' +
         '</div>';
     });
     html += '<div class="totalrow"><span>الإجمالي</span><b>' + money(cartTotal()) + " " + CUR + '</b></div>';
@@ -557,6 +558,18 @@
       b.addEventListener("click", function () {
         var l = cartLines()[Number(b.dataset.minus)];
         add(l, l.price, -1);
+        if (cartCount() === 0) { closeSheet(); return; }
+        renderCart();
+      });
+    });
+    $("sheetBody").querySelectorAll("[data-rm]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var l = cartLines()[Number(b.dataset.rm)];
+        if (!l) return;
+        delete state.cart[l.id + ":" + l.price];
+        saveCart();
+        syncControls();
+        renderCartBar();
         if (cartCount() === 0) { closeSheet(); return; }
         renderCart();
       });

@@ -1,7 +1,7 @@
 /* ============================================================
    لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
-window.MANAGER_JS_V = "27";
+window.MANAGER_JS_V = "28";
 (function () {
   "use strict";
 
@@ -2088,7 +2088,7 @@ window.MANAGER_JS_V = "27";
         '<div class="calc__screen">' +
           '<div class="calc__expr" id="calcExpr"></div>' +
           '<input class="calc__val calc__input" id="calcInput" type="text" inputmode="decimal"' +
-            ' enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' +
+            ' enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="0"' +
             ' aria-label="شاشة الحاسبة" />' +
         '</div>' +
         '<div class="calc__pad" id="calcPad">' + keys + '</div>' +

@@ -416,11 +416,17 @@ body.has-alert{padding-bottom:104px}
   display:block;width:100%;box-sizing:border-box;
   border:0;background:transparent;padding:0;margin:0;
   text-align:right;direction:ltr;outline:none;
-  font:inherit;color:inherit;
+  font:inherit;
+  /* الأرقام لازم تبان: أبيض على الشاشة الغامقة (قبل كده كان color:inherit = بني غامق = مش بيتشاف) */
+  color:#fff6e6;
+  -webkit-text-fill-color:#fff6e6;
   -webkit-appearance:none;appearance:none;
-  caret-color:#ffb4a8;
+  caret-color:#ffffff;
 }
 .calc__input:focus{outline:none}
+.calc__input.calc__val--err{color:#ffb4a8;-webkit-text-fill-color:#ffb4a8}
+.calc__input::placeholder{color:rgba(255,246,230,.6);-webkit-text-fill-color:rgba(255,246,230,.6);opacity:1}
+.calc__input::-webkit-input-placeholder{color:rgba(255,246,230,.6);-webkit-text-fill-color:rgba(255,246,230,.6)}
 
 /* خانة المحذوفة: زرار سريع + شكل واضح */
 .deljump{

@@ -13,7 +13,7 @@
   var SEEN_KEY = "seen_" + CFG.slug;
 
   var state = {
-    pass: null, data: null, tab: "orders", onlyNew: false, bannerUrl: null,
+    pass: null, data: null, tab: "orders", onlyNew: true, bannerUrl: null,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
     calc: { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false },

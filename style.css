@@ -320,3 +320,25 @@ input,textarea,select{font:inherit;color:inherit}
   box-shadow:none;
 }
 .price.is-off:active{transform:none;box-shadow:none}
+
+/* اسم الكافيه كارت عايم على الحافة السفلية للبانر */
+.banner:not([hidden]){margin-bottom:0}
+.banner:not([hidden]) + .topbar{
+  position:relative;z-index:5;overflow:visible;
+  padding:0 14px 14px;margin-top:-38px;
+  display:flex;justify-content:center;
+}
+.banner:not([hidden]) + .topbar::before{display:none}
+.banner:not([hidden]) + .topbar .brand{
+  box-sizing:border-box;height:76px;padding:12px 18px;
+  max-width:100%;
+  background:#fffaf0;border-radius:20px;
+  border:1px solid rgba(183,138,52,.35);
+  box-shadow:0 10px 24px -8px rgba(60,40,20,.35);
+}
+.banner:not([hidden]) + .topbar .brand__text{text-align:start;min-width:0}
+.banner:not([hidden]) + .topbar .brand__name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:600px){
+  .banner:not([hidden]){max-width:560px;margin-inline:auto}
+  .banner:not([hidden]) + .topbar{max-width:560px;margin-inline:auto}
+}

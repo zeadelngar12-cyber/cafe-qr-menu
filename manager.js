@@ -1,7 +1,7 @@
 /* ============================================================
    لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
-window.MANAGER_JS_V = "28";
+window.MANAGER_JS_V = "29";
 (function () {
   "use strict";
 
@@ -1979,26 +1979,59 @@ window.MANAGER_JS_V = "28";
   }
   var calcPainted = "0";
 
-  /* الكيبورد بيشتغل في الحاسبة من غير ما تدوس على الشاشة */
+  /* الكيبورد بيشتغل في الحاسبة من غير ما تدوس على الشاشة.
+     بنقبل e.key وe.code مع بعض عشان لوحة المفاتيح العربي أو الأرقام الهندية ما تكسرش حاجة */
+  function calcNormDigit(k) {
+    if (!k) return "";
+    if (k.length === 1) {
+      var i = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669".indexOf(k);
+      if (i >= 0) return String(i);
+      var j = "\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9".indexOf(k);
+      if (j >= 0) return String(j);
+    }
+    return k;
+  }
+  function calcFromCode(code) {
+    if (!code) return "";
+    var m = /^Digit([0-9])$/.exec(code) || /^Numpad([0-9])$/.exec(code);
+    if (m) return m[1];
+    if (code === "NumpadAdd") return "+";
+    if (code === "NumpadSubtract") return "-";
+    if (code === "NumpadMultiply") return "*";
+    if (code === "NumpadDivide") return "/";
+    if (code === "NumpadDecimal") return ".";
+    if (code === "NumpadEnter") return "Enter";
+    return "";
+  }
+  function calcHandleKey(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    var k = calcNormDigit(e.key);
+    var known = /^[0-9]$/.test(k) || /^[+\-*\/.,%]$/.test(k) || k === "=" || k === "x" || k === "X" ||
+      k === "Enter" || k === "Backspace" || k === "Delete" || k === "Escape" || k === "c" || k === "C";
+    if (!known) {
+      var c2 = calcFromCode(e.code);
+      if (c2) k = c2;
+    }
+    if (!k) return false;
+    if (k === "Enter" || k === "=") { e.preventDefault(); calcPress("="); return true; }
+    if (k === "Backspace" || k === "Delete") { e.preventDefault(); calcPress("back"); return true; }
+    if (k === "Escape" || k === "c" || k === "C") { e.preventDefault(); calcClear(); paintCalc(true); return true; }
+    if (k === "%") { e.preventDefault(); calcPercent(); paintCalc(true); return true; }
+    if (k === "*" || k === "x" || k === "X") { e.preventDefault(); calcPress("\u00d7"); return true; }
+    if (k === "/") { e.preventDefault(); calcPress("\u00f7"); return true; }
+    if (k === "-") { e.preventDefault(); calcPress("\u2212"); return true; }
+    if (k === "+") { e.preventDefault(); calcPress("+"); return true; }
+    if (k === "." || k === ",") { e.preventDefault(); calcPress("."); return true; }
+    if (/^[0-9]$/.test(k)) { e.preventDefault(); calcPress(k); return true; }
+    return false;
+  }
   function onCalcDocKey(e) {
     if (state.tab !== "calc") return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target;
     if (t && t.id === "calcInput") return;
     if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "")) return;
     if (t && t.isContentEditable) return;
-    var k = e.key;
-    if (!k) return;
-    if (k === "Enter" || k === "=") { e.preventDefault(); calcPress("="); return; }
-    if (k === "Backspace" || k === "Delete") { e.preventDefault(); calcPress("back"); return; }
-    if (k === "Escape" || k === "c" || k === "C") { e.preventDefault(); calcClear(); paintCalc(); return; }
-    if (k === "%") { e.preventDefault(); calcPercent(); return; }
-    if (k === "*" || k === "x" || k === "X") { e.preventDefault(); calcPress("×"); return; }
-    if (k === "/") { e.preventDefault(); calcPress("÷"); return; }
-    if (k === "-") { e.preventDefault(); calcPress("−"); return; }
-    if (k === "+") { e.preventDefault(); calcPress("+"); return; }
-    if (k === "." || k === ",") { e.preventDefault(); calcPress("."); return; }
-    if (/^[0-9]$/.test(k)) { e.preventDefault(); calcPress(k); return; }
+    calcHandleKey(e);
   }
   document.addEventListener("keydown", onCalcDocKey, true);
 
@@ -2117,20 +2150,7 @@ window.MANAGER_JS_V = "28";
       var inp = $("calcInput");
       if (inp) {
         inp.addEventListener("input", onCalcInput);
-        inp.addEventListener("keydown", function (e) {
-          if (e.ctrlKey || e.metaKey || e.altKey) return;
-          var k = e.key;
-          if (k === "Enter" || k === "=") { e.preventDefault(); calcPress("="); return; }
-          if (k === "Escape") { e.preventDefault(); calcClear(); paintCalc(true); return; }
-          if (k === "Backspace" || k === "Delete") { e.preventDefault(); calcPress("back"); return; }
-          if (k === "%") { e.preventDefault(); calcPercent(); paintCalc(true); return; }
-          if (k === "*" || k === "x" || k === "X") { e.preventDefault(); calcPress("\u00d7"); return; }
-          if (k === "/") { e.preventDefault(); calcPress("\u00f7"); return; }
-          if (k === "-") { e.preventDefault(); calcPress("\u2212"); return; }
-          if (k === "+") { e.preventDefault(); calcPress("+"); return; }
-          if (k === "." || k === ",") { e.preventDefault(); calcPress("."); return; }
-          if (/^[0-9]$/.test(k)) { e.preventDefault(); calcPress(k); return; }
-        });
+        inp.addEventListener("keydown", function (e) { calcHandleKey(e); });
         inp.addEventListener("focus", function () {
           try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
         });

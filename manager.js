@@ -1833,14 +1833,57 @@
     else if (/^[0-9]$/.test(k)) calcDigit(k);
     paintCalc();
   }
+  var calcPainted = "0";
+  function calcPercent() {
+    var c = state.calc;
+    if (c.error) { calcClear(); }
+    var v = calcValue();
+    c.cur = String(Math.round((v / 100) * 1e10) / 1e10);
+    c.wait = false;
+    c.eq = false;
+    paintCalc();
+  }
+  function calcFeed(ch) {
+    if (!ch) return;
+    if (ch === "*" || ch === "x" || ch === "X") { calcPress("×"); return; }
+    if (ch === "/") { calcPress("÷"); return; }
+    if (ch === "-" || ch === "−") { calcPress("−"); return; }
+    if (ch === "%") { calcPercent(); return; }
+    if (/^[0-9.]$/.test(ch)) { calcPress(ch); return; }
+    if (ch === "+") { calcPress("+"); return; }
+    if (ch === "=") { calcPress("="); }
+  }
+  function onCalcInput() {
+    var inp = $("calcInput");
+    if (!inp) return;
+    var v = inp.value;
+    if (v === calcPainted) return;
+    if (v.length > calcPainted.length && v.indexOf(calcPainted) === 0) {
+      var added = v.slice(calcPainted.length);
+      for (var i = 0; i < added.length; i++) calcFeed(added.charAt(i));
+      paintCalc();
+      return;
+    }
+    if (v.length < calcPainted.length) {
+      var n = calcPainted.length - v.length;
+      for (var j = 0; j < n; j++) calcPress("back");
+      paintCalc();
+      return;
+    }
+    // حالة غريبة: خُد اللي اتكتب كله
+    for (var k = 0; k < v.length; k++) calcFeed(v.charAt(k));
+    paintCalc();
+  }
   function paintCalc() {
     var c = state.calc;
-    var val = $("calcVal"), ex = $("calcExpr");
-    if (!val) return;
+    var inp = $("calcInput"), ex = $("calcExpr");
+    if (!inp) return;
     var txt = c.error ? "خطأ" : (c.wait || c.eq ? calcFmt(c.acc == null ? 0 : c.acc) : calcShow(c.cur));
-    val.textContent = txt;
+    calcPainted = txt;
+    if (inp.value !== txt) inp.value = txt;
     if (ex) ex.textContent = c.expr || "";
-    val.classList.toggle("calc__val--err", !!c.error);
+    inp.classList.toggle("calc__val--err", !!c.error);
+    try { inp.setSelectionRange(txt.length, txt.length); } catch (e) {}
   }
   var CALC_KEYS = [
     ["c", "C", "fn"], ["back", "⌫", "fn"], ["÷", "÷", "op"], ["×", "×", "op"],
@@ -1859,10 +1902,12 @@
       box.innerHTML = '<div class="calc">' +
         '<div class="calc__screen">' +
           '<div class="calc__expr" id="calcExpr"></div>' +
-          '<div class="calc__val" id="calcVal">0</div>' +
+          '<input class="calc__val calc__input" id="calcInput" type="text" inputmode="decimal"' +
+            ' enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' +
+            ' aria-label="شاشة الحاسبة" />' +
         '</div>' +
         '<div class="calc__pad" id="calcPad">' + keys + '</div>' +
-        '<p class="hint">حاسبة سريعة لجمع حساب الترابيزة. الحساب بالترتيب زي الآلة العادية.</p>' +
+        '<p class="hint">حاسبة سريعة لجمع حساب الترابيزة. الحساب بالترتيب زي الآلة العادية. تقدر تكتب من الكيبورد كمان.</p>' +
         '</div>';
       box.dataset.built = "1";
       $("calcPad").addEventListener("click", function (e) {
@@ -1870,6 +1915,18 @@
         if (!b) return;
         calcPress(b.dataset.k);
       });
+
+      var inp = $("calcInput");
+      if (inp) {
+        inp.addEventListener("input", onCalcInput);
+        inp.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === "=") { e.preventDefault(); calcPress("="); return; }
+          if (e.key === "Escape") { e.preventDefault(); calcClear(); paintCalc(); return; }
+        });
+        inp.addEventListener("focus", function () {
+          try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+        });
+      }
     }
     paintCalc();
   }

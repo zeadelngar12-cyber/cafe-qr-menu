@@ -467,5 +467,3 @@ body.has-alert{padding-bottom:104px}
 .delbar .btn:disabled{opacity:.45}
 .delchk{display:inline-flex;align-items:center;flex:none;margin-inline-end:2px}
 .delchk input{width:20px;height:20px;accent-color:#a52a1e;margin:0}
-.badge--ready{background:#1f7a3d;color:#fff}
-.ocard--ready{border-color:#8fd0a6;box-shadow:0 0 0 1px #8fd0a6 inset}

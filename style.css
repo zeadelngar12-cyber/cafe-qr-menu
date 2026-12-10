@@ -453,30 +453,3 @@ input,textarea,select{font:inherit;color:inherit}
   font-size:14px;line-height:1;cursor:pointer;
 }
 .line__rm:active{transform:translateY(1px);background:#fdeeea}
-
-/* ---------- إشعار «طلبك جاهز» ---------- */
-.readybar{
-  position:fixed;left:12px;right:12px;top:12px;z-index:80;
-  display:flex;align-items:center;gap:12px;
-  padding:14px 16px;border-radius:18px;
-  background:linear-gradient(180deg,#1f7a3d,#15602f);
-  color:#fff;box-shadow:0 14px 34px -12px rgba(10,60,30,.75);
-  border:1px solid rgba(255,255,255,.18);
-  animation:readyPop .35s ease-out;
-}
-.readybar__ico{font-size:26px;line-height:1;flex:none}
-.readybar__txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
-.readybar__txt b{font-size:20px;font-weight:800;letter-spacing:.2px}
-.readybar__txt span{font-size:13px;opacity:.92}
-.readybar__x{
-  flex:none;width:34px;height:34px;border-radius:999px;border:0;
-  background:rgba(255,255,255,.18);color:#fff;font-size:15px;font-weight:800;
-}
-@keyframes readyPop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
-
-.notifask{position:fixed;inset:0;z-index:90;background:rgba(24,16,10,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px}
-.notifask__box{width:100%;max-width:520px;background:#fffaf0;border-radius:20px;padding:18px 18px 16px;box-shadow:0 20px 40px -18px rgba(36,24,18,.6)}
-.notifask__box b{display:block;font-size:16px;font-weight:800;color:#3b2a1d}
-.notifask__box p{margin:6px 0 14px;font-size:13px;line-height:1.7;color:#6b5540}
-.notifask__box .row2{display:flex;gap:10px}
-.notifask__box .btn{flex:1}

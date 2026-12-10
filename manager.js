@@ -1,7 +1,7 @@
 /* ============================================================
    لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
-window.MANAGER_JS_V = "33";
+window.MANAGER_JS_V = "32";
 (function () {
   "use strict";
 
@@ -564,7 +564,7 @@ window.MANAGER_JS_V = "33";
       '<button type="button" data-only="1" class="' + (state.onlyNew ? "is-on" : "") + '">الجديد بس</button>' +
       '</div>';
 
-    if (state.onlyNew) orders = orders.filter(function (o) { return o.status === "new" || o.status === "ready"; });
+    if (state.onlyNew) orders = orders.filter(function (o) { return o.status === "new"; });
 
     var outside = orders.filter(function (o) { return o.mode === "outside"; });
     var inside = orders.filter(function (o) { return o.mode === "inside"; });
@@ -809,12 +809,11 @@ window.MANAGER_JS_V = "33";
       : "";
 
     var fresh = o.status === "new" && !isAcked(o.id);
-    return '<article class="ocard ' + (o.status === "done" ? "ocard--done" : "") + (o.status === "ready" ? " ocard--ready" : "") + (fresh ? " ocard--new" : "") + '" data-id="' + esc(o.id) + '">' +
+    return '<article class="ocard ' + (o.status === "done" ? "ocard--done" : "") + (fresh ? " ocard--new" : "") + '" data-id="' + esc(o.id) + '">' +
       '<div class="ocard__top">' +
       '<span class="badge badge--' + kind + '">' + (kind === "in" ? "جوه" : "بره") + '</span>' +
       (fresh ? '<span class="badge badge--new">🔔 جديد</span>'
              : (o.status === "new" ? '<span class="badge badge--new">جديد</span>' : "")) +
-      (o.status === "ready" ? '<span class="badge badge--ready">جاهز ✓</span>' : "") +
       '<span class="ocard__name">' + esc(o.customer_name) + '</span>' +
       '<span class="ocard__time">' + timeLabel(o.created_at) + '</span>' +
       '</div>' +
@@ -825,11 +824,8 @@ window.MANAGER_JS_V = "33";
       '<div class="ocard__foot">' +
       '<span class="ocard__total">' + money(o.total) + " " + CUR + '</span>' +
       (o.status === "new"
-        ? '<button class="btn btn--dark btn--sm" data-ready="' + esc(o.id) + '" type="button" style="width:auto;padding:9px 16px">الطلب جاهز</button>'
-        : (o.status === "ready"
-            ? '<button class="btn btn--dark btn--sm" data-done="' + esc(o.id) + '" type="button" style="width:auto;padding:9px 16px">تم</button>' +
-              '<button class="btn btn--ghost btn--sm" data-undo="' + esc(o.id) + '" type="button" style="width:auto;padding:9px 16px">رجّع</button>'
-            : '<button class="btn btn--ghost btn--sm" data-undo="' + esc(o.id) + '" type="button" style="width:auto;padding:9px 16px">رجّع</button>')) +
+        ? '<button class="btn btn--dark btn--sm" data-done="' + esc(o.id) + '" type="button" style="width:auto;padding:9px 16px">تم</button>'
+        : '<button class="btn btn--ghost btn--sm" data-undo="' + esc(o.id) + '" type="button" style="width:auto;padding:9px 16px">رجّع</button>') +
       '<button class="iconbtn iconbtn--danger" data-del="' + esc(o.id) + '" type="button" aria-label="حذف">✕</button>' +
       '</div></article>';
   }
@@ -843,9 +839,6 @@ window.MANAGER_JS_V = "33";
         var badge = card.querySelector(".badge--new");
         if (badge) badge.textContent = "جديد";
       });
-    });
-    box.querySelectorAll("[data-ready]").forEach(function (b) {
-      b.addEventListener("click", function () { setStatus(b.dataset.ready, "ready"); });
     });
     box.querySelectorAll("[data-done]").forEach(function (b) {
       b.addEventListener("click", function () { setStatus(b.dataset.done, "done"); });

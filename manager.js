@@ -1,6 +1,7 @@
 /* ============================================================
    لوحة المدير: الطلبات + حسابات الكاشير + تعديل المنيو + الإعدادات
    ============================================================ */
+window.MANAGER_JS_V = "27";
 (function () {
   "use strict";
 
@@ -1974,7 +1975,7 @@
     else if (k === "+" || k === "−" || k === "×" || k === "÷") calcOp(k);
     else if (k === "=") calcEq();
     else if (/^[0-9]$/.test(k)) calcDigit(k);
-    paintCalc();
+    paintCalc(true);
   }
   var calcPainted = "0";
 
@@ -2020,34 +2021,51 @@
     if (ch === "+") { calcPress("+"); return; }
     if (ch === "=") { calcPress("="); }
   }
+  /* الأرقام بتيجي من الـ input نفسه (موبايل) أو من الكيبورد (كمبيوتر) */
+  function calcSanitize(raw) {
+    var s = String(raw == null ? "" : raw);
+    s = s.replace(/[\u0660-\u0669]/g, function (d) { return String("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669".indexOf(d)); });
+    s = s.replace(/[\u06F0-\u06F9]/g, function (d) { return String("\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9".indexOf(d)); });
+    s = s.replace(/[^0-9.\-]/g, "");
+    var neg = s.charAt(0) === "-";
+    s = s.replace(/-/g, "");
+    var dot = s.indexOf(".");
+    if (dot >= 0) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, "");
+    s = s.replace(/^0+(?=\d)/, "");
+    if (s === "") s = "0";
+    if (s === ".") s = "0.";
+    return (neg && s !== "0" ? "-" : "") + s;
+  }
   function onCalcInput() {
     var inp = $("calcInput");
     if (!inp) return;
-    var v = inp.value;
-    if (v === calcPainted) return;
-    if (v.length > calcPainted.length && v.indexOf(calcPainted) === 0) {
-      var added = v.slice(calcPainted.length);
-      for (var i = 0; i < added.length; i++) calcFeed(added.charAt(i));
-      paintCalc();
-      return;
+    var c = state.calc;
+    var s = calcSanitize(inp.value);
+    var fresh = c.eq || c.wait || c.error;
+    c.error = false;
+    c.eq = false;
+    c.wait = false;
+    if (fresh) c.expr = "";
+    c.cur = s;
+    /* بنكتب في الخانة بس لو اللي فيها مختلف، عشان ما نمسحش اللي بيكتبه */
+    if (inp.value !== s) {
+      inp.value = s;
+      try { inp.setSelectionRange(s.length, s.length); } catch (e) {}
     }
-    if (v.length < calcPainted.length) {
-      var n = calcPainted.length - v.length;
-      for (var j = 0; j < n; j++) calcPress("back");
-      paintCalc();
-      return;
-    }
-    // حالة غريبة: خُد اللي اتكتب كله
-    for (var k = 0; k < v.length; k++) calcFeed(v.charAt(k));
-    paintCalc();
+    var ex = $("calcExpr");
+    if (ex) ex.textContent = c.expr || "";
+    inp.classList.remove("calc__val--err");
+    calcPainted = s;
   }
-  function paintCalc() {
+  function paintCalc(force) {
     var c = state.calc;
     var inp = $("calcInput"), ex = $("calcExpr");
     if (!inp) return;
     var txt = c.error ? "خطأ" : (c.wait || c.eq ? calcFmt(c.acc == null ? 0 : c.acc) : calcShow(c.cur));
     calcPainted = txt;
-    if (inp.value !== txt) inp.value = txt;
+    /* لو المستخدم بيكتب في الخانة نفسها ما نكتبش عليها؛ بس لو الزرار اللي اتضغط نكتب */
+    var typing = document.activeElement === inp;
+    if (force || !typing) { if (inp.value !== txt) inp.value = txt; }
     if (ex) ex.textContent = c.expr || "";
     inp.classList.toggle("calc__val--err", !!c.error);
     try { inp.setSelectionRange(txt.length, txt.length); } catch (e) {}
@@ -2081,14 +2099,37 @@
         var b = e.target.closest("[data-k]");
         if (!b) return;
         calcPress(b.dataset.k);
+        var ip = $("calcInput");
+        if (ip) { try { ip.focus(); } catch (err) {} }
       });
+
+      /* دوس في أي حتة في الحاسبة => الشاشة تاخد التركيز والكيبورد يفتح */
+      var calcBox = box.querySelector(".calc");
+      if (calcBox) {
+        calcBox.addEventListener("click", function (e) {
+          var ip = $("calcInput");
+          if (!ip) return;
+          if (e.target && e.target.closest && e.target.closest("#calcInput")) return;
+          try { ip.focus(); } catch (err) {}
+        });
+      }
 
       var inp = $("calcInput");
       if (inp) {
         inp.addEventListener("input", onCalcInput);
         inp.addEventListener("keydown", function (e) {
-          if (e.key === "Enter" || e.key === "=") { e.preventDefault(); calcPress("="); return; }
-          if (e.key === "Escape") { e.preventDefault(); calcClear(); paintCalc(); return; }
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          var k = e.key;
+          if (k === "Enter" || k === "=") { e.preventDefault(); calcPress("="); return; }
+          if (k === "Escape") { e.preventDefault(); calcClear(); paintCalc(true); return; }
+          if (k === "Backspace" || k === "Delete") { e.preventDefault(); calcPress("back"); return; }
+          if (k === "%") { e.preventDefault(); calcPercent(); paintCalc(true); return; }
+          if (k === "*" || k === "x" || k === "X") { e.preventDefault(); calcPress("\u00d7"); return; }
+          if (k === "/") { e.preventDefault(); calcPress("\u00f7"); return; }
+          if (k === "-") { e.preventDefault(); calcPress("\u2212"); return; }
+          if (k === "+") { e.preventDefault(); calcPress("+"); return; }
+          if (k === "." || k === ",") { e.preventDefault(); calcPress("."); return; }
+          if (/^[0-9]$/.test(k)) { e.preventDefault(); calcPress(k); return; }
         });
         inp.addEventListener("focus", function () {
           try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}

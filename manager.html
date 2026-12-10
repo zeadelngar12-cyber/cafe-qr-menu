@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css?v=13" />
-<link rel="stylesheet" href="admin.css?v=15" />
+<link rel="stylesheet" href="admin.css?v=16" />
 </head>
 <body class="admin">
 
@@ -135,6 +135,21 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="manager.js?v=26"></script>
+<script src="manager.js?v=27"></script>
+<script>
+/* لو المتصفح جاب نسخة قديمة من manager.js من الكاش، نعمل ريلود مرة واحدة بنسخة جديدة */
+(function () {
+  var want = "27";
+  try {
+    if (window.MANAGER_JS_V === want) { sessionStorage.removeItem("mjReload"); return; }
+    var n = Number(sessionStorage.getItem("mjReload") || 0);
+    if (n >= 2) return;
+    sessionStorage.setItem("mjReload", String(n + 1));
+    setTimeout(function () {
+      location.replace(location.pathname + "?v=" + want + "&r=" + Date.now());
+    }, 500);
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>

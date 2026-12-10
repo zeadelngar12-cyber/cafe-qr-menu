@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=3" />
-<link rel="stylesheet" href="admin.css?v=10" />
+<link rel="stylesheet" href="style.css?v=9" />
+<link rel="stylesheet" href="admin.css?v=11" />
 </head>
 <body class="admin">
 
@@ -77,14 +77,32 @@
   </div>
 
   <div class="tabs" id="tabs">
-    <button class="tab is-on" data-tab="orders" type="button">الطلبات<span class="tab__badge" id="tabOrdersBadge" hidden>0</span></button>
-    <button class="tab" data-tab="tabs" type="button">الحسابات</button>
-    <button class="tab" data-tab="menu" type="button">المنيو</button>
-    <button class="tab" data-tab="settings" type="button">الإعدادات</button>
+    <button class="tab is-on" data-tab="orders" type="button" aria-label="الطلبات">
+      <svg class="tab__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 3h11.6v18l-2.9-1.9L12 21l-2.9-1.9L6.2 21z"/><path d="M9.3 8.2h5.4M9.3 12.2h5.4"/></svg>
+      <span class="tab__label">الطلبات</span>
+      <span class="tab__badge" id="tabOrdersBadge" hidden>0</span>
+    </button>
+    <button class="tab" data-tab="tabs" type="button" aria-label="الحسابات">
+      <svg class="tab__ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.6 19.2c0-2.9 2.4-5 5.4-5s5.4 2.1 5.4 5"/><path d="M16.2 5.6a3 3 0 0 1 0 4.9"/><path d="M17.6 14.6c1.9.6 3.2 2.3 3.2 4.6"/></svg>
+      <span class="tab__label">الحسابات</span>
+    </button>
+    <button class="tab" data-tab="menu" type="button" aria-label="المنيو">
+      <svg class="tab__ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.6" width="16" height="16.8" rx="3.2"/><path d="M8.2 9h7.6M8.2 13h7.6M8.2 17h4.6"/></svg>
+      <span class="tab__label">المنيو</span>
+    </button>
+    <button class="tab" data-tab="calc" type="button" aria-label="الحاسبة">
+      <svg class="tab__ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.2" y="2.8" width="13.6" height="18.4" rx="3.2"/><path d="M8.4 7.2h7.2"/><path d="M9.1 12h.01M12 12h.01M14.9 12h.01M9.1 15.9h.01M12 15.9h.01M14.9 15.9h.01"/></svg>
+      <span class="tab__label">الحاسبة</span>
+    </button>
+    <button class="tab" data-tab="settings" type="button" aria-label="الإعدادات">
+      <svg class="tab__ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.3M12 18.9v2.3M21.2 12h-2.3M5.1 12H2.8M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6M18.5 18.5l-1.6-1.6M7.1 7.1L5.5 5.5"/></svg>
+      <span class="tab__label">الإعدادات</span>
+    </button>
   </div>
   <section id="tab-orders"></section>
   <section id="tab-tabs" hidden></section>
   <section id="tab-menu" hidden></section>
+  <section id="tab-calc" hidden></section>
   <section id="tab-settings" hidden></section>
 </main>
 
@@ -117,6 +135,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="manager.js?v=18"></script>
+<script src="manager.js?v=19"></script>
 </body>
 </html>

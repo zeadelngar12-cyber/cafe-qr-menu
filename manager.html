@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css?v=3" />
-<link rel="stylesheet" href="admin.css?v=9" />
+<link rel="stylesheet" href="admin.css?v=10" />
 </head>
 <body class="admin">
 
@@ -77,7 +77,7 @@
   </div>
 
   <div class="tabs" id="tabs">
-    <button class="tab is-on" data-tab="orders" type="button">الطلبات</button>
+    <button class="tab is-on" data-tab="orders" type="button">الطلبات<span class="tab__badge" id="tabOrdersBadge" hidden>0</span></button>
     <button class="tab" data-tab="tabs" type="button">الحسابات</button>
     <button class="tab" data-tab="menu" type="button">المنيو</button>
     <button class="tab" data-tab="settings" type="button">الإعدادات</button>
@@ -117,6 +117,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="manager.js?v=17"></script>
+<script src="manager.js?v=18"></script>
 </body>
 </html>

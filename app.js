@@ -16,7 +16,9 @@
     mode: "inside",
     controls: {},      // "id:price" -> element
     photoIds: null,    // أصناف عندها صور
-    activeCat: null    // القسم المفتوح دلوقتي
+    activeCat: null,   // القسم المفتوح دلوقتي
+    paused: false,     // صاحب الكافيه وقّف استقبال الطلبات مؤقتاً؟
+    pauseMsg: ""       // الرسالة اللي كتبها للعميل
   };
 
   var photoCache = {};
@@ -76,6 +78,9 @@
         if (data.cafe.tagline) $("cafeTag").textContent = data.cafe.tagline;
         document.title = data.cafe.name || "المنيو";
         if (CFG.brand && CFG.brand.mark) $("brandMark").textContent = CFG.brand.mark;
+        state.paused = !!data.cafe.paused;
+        state.pauseMsg = data.cafe.pause_msg || "";
+        applyPaused(false);
       }
       try { localStorage.setItem("menu_" + CFG.slug, JSON.stringify(data)); } catch (e) {}
       return data;
@@ -87,11 +92,28 @@
           var d = JSON.parse(cached);
           state.categories = d.categories || [];
           if (d.cafe && d.cafe.name) $("cafeName").textContent = d.cafe.name;
+          if (d.cafe) { state.paused = !!d.cafe.paused; state.pauseMsg = d.cafe.pause_msg || ""; }
+          applyPaused(false);
           return d;
         }
       } catch (e) {}
       throw err;
     });
+  }
+
+  /* ---------- إيقاف استقبال الطلبات (بيتحكم فيه صاحب الكافيه) ---------- */
+  function applyPaused(refresh) {
+    var bar = $("pausedBar");
+    if (!bar) return;
+    if (state.paused) {
+      $("pausedMsg").textContent = state.pauseMsg || "بنرجع نستقبل الطلبات في أقرب وقت. شكراً لصبرك.";
+      bar.hidden = false;
+      document.body.classList.add("is-paused");
+    } else {
+      bar.hidden = true;
+      document.body.classList.remove("is-paused");
+    }
+    if (refresh && state.categories.length) renderMenu();
   }
 
   /* ---------- رسم المنيو ---------- */
@@ -140,6 +162,16 @@
       for (var pi = 0; pi < ps.length; pi++) {
         if (Number(ps[pi].price) === Number(price) && ps[pi].label) { label = ps[pi].label; break; }
       }
+    }
+    if (state.paused) {
+      var off = document.createElement("div");
+      off.className = "price is-off";
+      off.textContent = (label ? label + " · " : "") + money(price) + " " + CUR;
+      off.setAttribute("role", "button");
+      off.setAttribute("tabindex", "0");
+      off.addEventListener("click", function () { toast("الطلبات متوقفة مؤقتاً"); });
+      state.controls[key] = off;
+      return off;
     }
     var el = document.createElement("div");
     var line = state.cart[key];
@@ -286,6 +318,7 @@
 
   /* ---------- السلة ---------- */
   function add(item, price, delta) {
+    if (state.paused) { toast("الطلبات متوقفة مؤقتاً"); return; }
     var key = item.id + ":" + price;
     var line = state.cart[key];
     if (!line) {
@@ -307,7 +340,7 @@
   function renderCartBar() {
     var n = cartCount();
     var bar = $("cartbar");
-    if (n > 0) {
+    if (n > 0 && !state.paused) {
       bar.hidden = false;
       $("cartCount").textContent = n;
       $("cartTotal").textContent = money(cartTotal());
@@ -362,6 +395,7 @@
   }
 
   function renderCheckout() {
+    if (state.paused) { closeSheet(); applyPaused(true); toast("الطلبات متوقفة مؤقتاً"); return; }
     var html = '<h2 id="sheetTitle">بيانات الطلب</h2><p class="sub">إنت جوه الكافيه ولا الأوردر هيتبعت لك بره؟</p>' +
       '<div class="seg" id="seg">' +
       '<button type="button" data-mode="inside" class="' + (state.mode === "inside" ? "is-on" : "") + '">جوه المكان</button>' +
@@ -428,7 +462,7 @@
     }).then(function (res) {
       if (res.error) throw res.error;
       var d = res.data || {};
-      if (!d.ok) throw new Error(d.error || "failed");
+      if (!d.ok) { var er = new Error(d.error || "failed"); er.data = d; throw er; }
       state.cart = {};
       saveCart();
       syncControls();
@@ -436,6 +470,16 @@
     }).catch(function (e) {
       btn.disabled = false;
       btn.textContent = "إرسال الطلب · " + money(cartTotal()) + " " + CUR;
+      var code = (e && e.message) || "";
+      if (code === "paused") {
+        // الكافيه وقّف استقبال الطلبات — السيرفر رفض الطلب
+        state.paused = true;
+        state.pauseMsg = (e.data && e.data.message) || state.pauseMsg;
+        closeSheet();
+        applyPaused(true);
+        toast("الطلبات متوقفة مؤقتاً");
+        return;
+      }
       err.textContent = "مش عارفين نرسل الطلب دلوقتي. جرّب تاني أو نادِ الويتر.";
       console.error(e);
     });

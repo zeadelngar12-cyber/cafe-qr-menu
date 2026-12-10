@@ -384,6 +384,7 @@
     $("loginView").hidden = true;
     $("appView").hidden = false;
     $("logoutBtn").hidden = false;
+    applyPausedBanner();
     if (state.data && state.data.cafe && state.data.cafe.name) {
       $("admCafe").textContent = state.data.cafe.name;
       document.title = "لوحة " + state.data.cafe.name;
@@ -393,6 +394,39 @@
     loadBanner().then(function () { if (state.tab === "settings") renderTab(); });
     loadPrices();
     startAlerts();
+  }
+
+  /* ---------- إيقاف استقبال الطلبات ---------- */
+  function isPaused() {
+    return !!(state.data && state.data.cafe && state.data.cafe.paused);
+  }
+
+  function applyPausedBanner() {
+    var bar = $("admPausedBar");
+    if (!bar) return;
+    var p = isPaused();
+    bar.hidden = !p;
+    document.body.classList.toggle("is-paused", p);
+  }
+
+  function setPause(want, msg) {
+    var btn = $("stPauseBtn");
+    if (btn) btn.disabled = true;
+    api("pause_set", { paused: !!want, message: msg || "" }).then(function (d) {
+      if (!state.data) state.data = {};
+      if (!state.data.cafe) state.data.cafe = {};
+      state.data.cafe.paused = !!d.paused;
+      state.data.cafe.pause_msg = d.message || "";
+      applyPausedBanner();
+      if (state.tab === "settings") renderTab();
+      toast(d.paused ? "الطلبات اتوقفت مؤقتاً" : "الطلبات رجعت شغالة");
+    }).catch(function () {
+      toast("مش عارف أحفظ التغيير، جرّب تاني");
+      if (state.tab === "settings") renderTab();
+    }).then(function () {
+      var b = $("stPauseBtn");
+      if (b) b.disabled = false;
+    });
   }
 
   /* ---------- تابات ---------- */
@@ -1346,8 +1380,32 @@
   function renderSettings() {
     var c = (state.data && state.data.cafe) || {};
     var box = $("tab-settings");
+    var paused = !!c.paused;
+    var pmsg = c.pause_msg || "";
     box.innerHTML =
       '<div class="panel">' +
+      '<h2>استقبال الطلبات</h2>' +
+      '<p class="muted" style="margin-bottom:14px">لما توقفه، الزبون بيشوف رسالة إن الطلبات متوقفة ومش بيقدر يبعت طلب جديد. الطلبات اللي اتسجلت قبل كده بتفضل زي ما هي وتقدر تخلّصها عادي، واللوحة شغالة معاك زي ما هي.</p>' +
+      '<div class="switchrow">' +
+        '<div class="switchrow__txt">' +
+          '<b>إيقاف استقبال الطلبات مؤقتاً</b>' +
+          '<p class="muted" id="stPauseState">' +
+            (paused
+              ? 'الطلبات متوقفة دلوقتي — الزباين شايفين رسالة الإيقاف.'
+              : 'الطلبات شغالة — الزباين بيطلبو عادي من الـQR.') +
+          '</p>' +
+        '</div>' +
+        '<button class="switch' + (paused ? ' is-on' : '') + '" id="stPauseBtn" type="button" role="switch"' +
+          ' aria-checked="' + (paused ? 'true' : 'false') + '" aria-label="إيقاف استقبال الطلبات مؤقتاً">' +
+          '<span class="switch__dot" aria-hidden="true"></span>' +
+        '</button>' +
+      '</div>' +
+      '<label class="field" style="margin-top:14px"><span>رسالة قصيرة للزبون (اختياري)</span>' +
+        '<textarea id="stPauseMsg" maxlength="160" rows="2" placeholder="مثال: هنرجع نستقبل الطلبات الساعة ٦ الصبح، شكراً لصبركم">' + esc(pmsg) + '</textarea></label>' +
+      '<button class="btn btn--ghost btn--sm" id="stPauseSave" type="button">حفظ الرسالة</button>' +
+      '</div>' +
+
+      '<div class="panel" style="margin-top:14px">' +
       '<h2>بيانات الكافيه</h2>' +
       '<p class="muted" style="margin-bottom:14px">الاسم ده هو اللي بيظهر للعميل في أول صفحة المنيو.</p>' +
       '<label class="field"><span>اسم الكافيه</span><input id="stName" type="text" value="' + esc(c.name || "") + '" /></label>' +
@@ -1383,6 +1441,16 @@
       '</div>' +
 
       '<p class="hint">لينك المنيو: <span dir="ltr">' + esc(location.origin + location.pathname.replace("manager.html", "")) + '</span></p>';
+
+    $("stPauseBtn").addEventListener("click", function () {
+      var msgEl = $("stPauseMsg");
+      setPause(!isPaused(), msgEl ? msgEl.value.trim() : "");
+    });
+
+    $("stPauseSave").addEventListener("click", function () {
+      var msgEl = $("stPauseMsg");
+      setPause(isPaused(), msgEl ? msgEl.value.trim() : "");
+    });
 
     $("stSave").addEventListener("click", function () {
       api("cafe_save", {

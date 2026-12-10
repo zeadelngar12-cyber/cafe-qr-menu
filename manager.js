@@ -10,13 +10,15 @@
   var CUR = CFG.currency || "ج";
   var PASS_KEY = "pass_" + CFG.slug;
   var ACK_KEY = "acks_" + CFG.slug;
+  var SEEN_KEY = "seen_" + CFG.slug;
 
   var state = {
     pass: null, data: null, tab: "orders", onlyNew: false, bannerUrl: null,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
-    alert: { acks: {}, audio: null, lastBeep: 0, lastFull: 0, tick: 0,
-             pingOk: true, idsSig: "", beeps: 0, soundBlocked: false, resuming: false }
+    alert: { acks: {}, seen: {}, audio: null, lastBeep: 0, lastFull: 0, tick: 0,
+             pingOk: true, idsSig: "", beeps: 0, soundBlocked: false, resuming: false,
+             badgeN: 0 }
   };
 
   function money(n) { return String(Math.round(Number(n) * 100) / 100); }
@@ -55,6 +57,73 @@
     try { localStorage.setItem(ACK_KEY, JSON.stringify(state.alert.acks)); } catch (e) {}
   }
   function isAcked(id) { return !!state.alert.acks[id]; }
+
+  /* ---------- شارة عدد الطلبات الجديدة على تاب الطلبات ----------
+     الشارة = طلبات لسه "جديدة" والجهاز ده مفتحش تاب الطلبات بعدها.
+     "شافها" حاجة و"اتأكد منها" حاجة تانية: الشارة ليها مفتاح لوحدها
+     (seen_) عشان ما تلمسش منطق الـ acks بتاع الصوت والشريط الأحمر. */
+  function loadSeen() {
+    var raw = null, out = {};
+    try { raw = localStorage.getItem(SEEN_KEY); } catch (e) {}
+    if (!raw) return out;
+    try {
+      var d = JSON.parse(raw) || {};
+      var cut = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      Object.keys(d).forEach(function (k) { if (Number(d[k]) > cut) out[k] = Number(d[k]); });
+    } catch (e) {}
+    return out;
+  }
+  function saveSeen() {
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(state.alert.seen)); } catch (e) {}
+  }
+  function unseenNewOrders() {
+    return ((state.data && state.data.orders) || []).filter(function (o) {
+      return o.status === "new" && !state.alert.seen[o.id];
+    });
+  }
+  function onOrdersTab() {
+    return state.tab === "orders" && !document.hidden;
+  }
+  // التاب مفتوح قدام عينه = الطلبات الجديدة اتشافت
+  function markOrdersSeen() {
+    var changed = false;
+    ((state.data && state.data.orders) || []).forEach(function (o) {
+      if (o.status === "new" && !state.alert.seen[o.id]) {
+        state.alert.seen[o.id] = Date.now();
+        changed = true;
+      }
+    });
+    if (changed) saveSeen();
+    return changed;
+  }
+  function paintTabBadge() {
+    var b = $("tabOrdersBadge");
+    if (!b) return;
+    var n = unseenNewOrders().length;
+    var tabBtn = document.querySelector('#tabs .tab[data-tab="orders"]');
+    if (n > 0) {
+      b.textContent = n > 99 ? "99+" : String(n);
+      b.hidden = false;
+      if (n !== state.alert.badgeN) {
+        b.classList.remove("is-bump");
+        void b.offsetWidth;          // نعيد التشغيل للأنيميشن
+        b.classList.add("is-bump");
+      }
+      b.setAttribute("aria-label", n + " طلب جديد");
+    } else {
+      b.hidden = true;
+      b.removeAttribute("aria-label");
+    }
+    state.alert.badgeN = n;
+    if (tabBtn) {
+      tabBtn.setAttribute("aria-label", n > 0 ? ("الطلبات، " + n + " طلب جديد") : "الطلبات");
+      tabBtn.classList.toggle("has-new", n > 0);
+    }
+  }
+  function syncBadge() {
+    if (onOrdersTab()) markOrdersSeen();
+    paintTabBadge();
+  }
 
   function unackedOrders() {
     var now = Date.now();
@@ -157,6 +226,7 @@
       }
     }
     setTitle(n);
+    syncBadge();
     if (n > 0) {
       var now = Date.now();
       if (now - state.alert.lastBeep >= BEEP_EVERY) {
@@ -239,6 +309,7 @@
   function startAlerts() {
     stopAlerts();
     state.alert.acks = loadAcks();
+    state.alert.seen = loadSeen();
     state.alert.idsSig = newSig();
     state.alert.lastBeep = 0;
     state.alert.lastFull = Date.now();
@@ -252,6 +323,11 @@
     if (state.timer) { clearInterval(state.timer); state.timer = null; }
     var bar = $("alertBar");
     if (bar) bar.hidden = true;
+    var badge = $("tabOrdersBadge");
+    if (badge) badge.hidden = true;
+    var ob = document.querySelector('#tabs .tab[data-tab="orders"]');
+    if (ob) ob.classList.remove("has-new");
+    state.alert.badgeN = 0;
     document.body.classList.remove("has-alert");
     state.alert.lastBeep = 0;
     state.alert.soundBlocked = false;
@@ -381,6 +457,7 @@
   }
 
   function showApp() {
+    state.alert.seen = loadSeen();
     $("loginView").hidden = true;
     $("appView").hidden = false;
     $("logoutBtn").hidden = false;
@@ -442,6 +519,7 @@
     if (state.tab === "tabs") renderTabs();
     if (state.tab === "menu") renderMenuTab();
     if (state.tab === "settings") renderSettings();
+    syncBadge();
   }
 
   /* ---------- الطلبات ---------- */

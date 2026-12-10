@@ -1511,10 +1511,6 @@
         '</label>' +
         (has ? '<button class="btn btn--ghost btn--sm" id="edPhotoDel" type="button" style="color:#a52a1e">شيل الصورة</button>' : '') +
       '</div>' +
-      '<div class="photoedit__url">' +
-        '<input id="edPhotoUrl" type="url" dir="ltr" inputmode="url" placeholder="أو الصق لينك صورة" />' +
-        '<button class="btn btn--ghost btn--sm" id="edPhotoUrlBtn" type="button">استخدم اللينك</button>' +
-      '</div>' +
       '</div>';
   }
 
@@ -1658,27 +1654,6 @@
         var f = pick.files && pick.files[0];
         if (!f) return;
         openCropper(f, { kind: "item", aspect: 1, outW: 800, title: "ظبط صورة الصنف" }, handlePhoto);
-      });
-    }
-
-    var urlBtn = form.querySelector("#edPhotoUrlBtn");
-    if (urlBtn) {
-      urlBtn.addEventListener("click", function () {
-        var u = (form.querySelector("#edPhotoUrl").value || "").trim();
-        if (!u) { toast("الصق لينك الصورة الأول"); return; }
-        if (!/^https?:\/\//i.test(u)) u = "https://" + u;
-        urlBtn.disabled = true;
-        urlBtn.textContent = "بيحمّل…";
-        fetch(u, { mode: "cors" }).then(function (r) {
-          if (!r.ok) throw new Error("http " + r.status);
-          return r.blob();
-        }).then(function (b) {
-          if (!b || !/^image\//.test(b.type || "")) throw new Error("not image");
-          var f = new File([b], "photo.jpg", { type: b.type || "image/jpeg" });
-          openCropper(f, { kind: "item", aspect: 1, outW: 800, title: "ظبط صورة الصنف" }, handlePhoto);
-        }).catch(function () {
-          toast("اللينك ده مش بيسمح بالتحميل، نزّل الصورة وارفعها من الموبايل");
-        }).then(function () { urlBtn.disabled = false; urlBtn.textContent = "استخدم اللينك"; });
       });
     }
 

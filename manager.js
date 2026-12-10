@@ -16,6 +16,7 @@
     pass: null, data: null, tab: "orders", onlyNew: false, bannerUrl: null,
     editor: null, timer: null,
     newTabOpen: false, openTabId: null, tabQuery: "", refocusSearch: false,
+    calc: { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false },
     alert: { acks: {}, seen: {}, audio: null, lastBeep: 0, lastFull: 0, tick: 0,
              pingOk: true, idsSig: "", beeps: 0, soundBlocked: false, resuming: false,
              badgeN: 0 }
@@ -508,7 +509,7 @@
 
   /* ---------- تابات ---------- */
   function renderTab() {
-    ["orders", "tabs", "menu", "settings"].forEach(function (t) {
+    ["orders", "tabs", "menu", "calc", "settings"].forEach(function (t) {
       var el = $("tab-" + t);
       if (el) el.hidden = state.tab !== t;
     });
@@ -518,6 +519,7 @@
     if (state.tab === "orders") renderOrders();
     if (state.tab === "tabs") renderTabs();
     if (state.tab === "menu") renderMenuTab();
+    if (state.tab === "calc") renderCalc();
     if (state.tab === "settings") renderSettings();
     syncBadge();
   }
@@ -1596,6 +1598,152 @@
         toast("كلمة السر اتغيرت");
       }).catch(function () { toast("مش عارف أغيّرها"); });
     });
+  }
+
+  /* ---------- الحاسبة ---------- */
+  function calcFmt(v) {
+    if (v == null || !isFinite(v)) return "خطأ";
+    var r = Math.round(v * 1e10) / 1e10;
+    var s = String(r);
+    if (s.indexOf("e") >= 0) return s;
+    var neg = s.charAt(0) === "-";
+    if (neg) s = s.slice(1);
+    var parts = s.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "-" : "") + parts.join(".");
+  }
+  function calcShow(raw) {
+    var str = String(raw == null ? "0" : raw);
+    var neg = str.charAt(0) === "-";
+    if (neg) str = str.slice(1);
+    var dot = str.indexOf(".");
+    var ip = dot >= 0 ? str.slice(0, dot) : str;
+    var fp = dot >= 0 ? str.slice(dot) : "";
+    ip = ip.replace(/^0+(?=\d)/, "");
+    if (ip === "") ip = "0";
+    ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "-" : "") + ip + fp;
+  }
+  function calcApply(a, op, b) {
+    if (op === "+") return a + b;
+    if (op === "−") return a - b;
+    if (op === "×") return a * b;
+    if (op === "÷") return b === 0 ? NaN : a / b;
+    return b;
+  }
+  function calcValue() {
+    var c = state.calc;
+    if (c.wait || c.eq) return c.acc == null ? 0 : c.acc;
+    var v = parseFloat(c.cur);
+    return isFinite(v) ? v : 0;
+  }
+  function calcFail() {
+    var c = state.calc;
+    c.error = true; c.acc = null; c.op = null; c.cur = "0";
+    c.wait = false; c.eq = false; c.expr = "";
+  }
+  function calcDigit(d) {
+    var c = state.calc;
+    if (c.eq || c.wait) { c.cur = "0"; c.eq = false; c.wait = false; }
+    if (c.cur.replace(/[-.]/g, "").length >= 12) return;
+    if (c.cur === "0") c.cur = d;
+    else c.cur += d;
+  }
+  function calcDot() {
+    var c = state.calc;
+    if (c.eq || c.wait) { c.cur = "0"; c.eq = false; c.wait = false; }
+    if (c.cur.indexOf(".") < 0) c.cur = (c.cur === "" ? "0" : c.cur) + ".";
+  }
+  function calcOp(op) {
+    var c = state.calc;
+    if (c.op != null && !c.wait) {
+      var r = calcApply(c.acc, c.op, calcValue());
+      if (!isFinite(r)) { calcFail(); paintCalc(); return; }
+      c.acc = Math.round(r * 1e10) / 1e10;
+    } else if (c.acc == null || c.eq) {
+      c.acc = calcValue();
+    }
+    c.op = op;
+    c.wait = true;
+    c.eq = false;
+    c.cur = "0";
+    c.expr = calcFmt(c.acc) + " " + op;
+  }
+  function calcEq() {
+    var c = state.calc;
+    if (c.op == null) { c.expr = ""; c.eq = true; paintCalc(); return; }
+    var b = calcValue();
+    var r = calcApply(c.acc, c.op, b);
+    if (!isFinite(r)) { calcFail(); paintCalc(); return; }
+    c.expr = calcFmt(c.acc) + " " + c.op + " " + calcFmt(b) + " =";
+    c.acc = Math.round(r * 1e10) / 1e10;
+    c.cur = String(c.acc);
+    c.op = null;
+    c.wait = false;
+    c.eq = true;
+  }
+  function calcBack() {
+    var c = state.calc;
+    if (c.eq || c.wait) { c.cur = "0"; c.eq = false; c.wait = false; return; }
+    c.cur = c.cur.length > 1 ? c.cur.slice(0, -1) : "0";
+    if (c.cur === "-" || c.cur === "") c.cur = "0";
+  }
+  function calcClear() {
+    state.calc = { cur: "0", acc: null, op: null, wait: false, eq: false, expr: "", error: false };
+  }
+  function calcPress(k) {
+    var c = state.calc;
+    if (c.error && k !== "c") {
+      if (k === "back") { calcClear(); paintCalc(); return; }
+      calcClear();
+    }
+    if (k === "c") calcClear();
+    else if (k === "back") calcBack();
+    else if (k === ".") calcDot();
+    else if (k === "+" || k === "−" || k === "×" || k === "÷") calcOp(k);
+    else if (k === "=") calcEq();
+    else if (/^[0-9]$/.test(k)) calcDigit(k);
+    paintCalc();
+  }
+  function paintCalc() {
+    var c = state.calc;
+    var val = $("calcVal"), ex = $("calcExpr");
+    if (!val) return;
+    var txt = c.error ? "خطأ" : (c.wait || c.eq ? calcFmt(c.acc == null ? 0 : c.acc) : calcShow(c.cur));
+    val.textContent = txt;
+    if (ex) ex.textContent = c.expr || "";
+    val.classList.toggle("calc__val--err", !!c.error);
+  }
+  var CALC_KEYS = [
+    ["c", "C", "fn"], ["back", "⌫", "fn"], ["÷", "÷", "op"], ["×", "×", "op"],
+    ["7", "7", ""], ["8", "8", ""], ["9", "9", ""], ["−", "−", "op"],
+    ["4", "4", ""], ["5", "5", ""], ["6", "6", ""], ["+", "+", "op"],
+    ["1", "1", ""], ["2", "2", ""], ["3", "3", ""], ["=", "=", "eq"],
+    ["0", "0", "wide"], [".", ".", ""]
+  ];
+  function renderCalc() {
+    var box = $("tab-calc");
+    if (!box) return;
+    if (!box.dataset.built) {
+      var keys = CALC_KEYS.map(function (k) {
+        return '<button class="calc__k' + (k[2] ? " calc__k--" + k[2] : "") + '" data-k="' + k[0] + '" type="button">' + k[1] + '</button>';
+      }).join("");
+      box.innerHTML = '<div class="calc">' +
+        '<div class="calc__screen">' +
+          '<div class="calc__expr" id="calcExpr"></div>' +
+          '<div class="calc__val" id="calcVal">0</div>' +
+        '</div>' +
+        '<div class="calc__pad" id="calcPad">' + keys + '</div>' +
+        '<p class="hint">حاسبة سريعة لجمع حساب الترابيزة. الحساب بالترتيب زي الآلة العادية.</p>' +
+        '</div>';
+      box.dataset.built = "1";
+      $("calcPad").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-k]");
+        if (!b) return;
+        calcPress(b.dataset.k);
+      });
+    }
+    paintCalc();
   }
 
   /* ---------- تشغيل ---------- */
